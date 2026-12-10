@@ -116,7 +116,7 @@ details li{margin:4px 0}
     <ul>
       <li>你的框架鐵律是「只做現貨、不開槓桿」。這頁的空單只能用合約下，等於偏離鐵律。先用模擬帳戶練，真錢要不要做，由你決定。</li>
       <li>做多的訊號另外附現貨的下法，不用槓桿。</li>
-      <li>大方向濾網：逆著日線方向的訊號會標「逆勢，不做」，也不會被選成上面的主要指令。</li>
+      <li>方向濾網照戴博模擬器：15 分鐘收盤在 EMA20 之上、且 EMA20 ≥ SMA20 是偏多結構，只做多；反過來是偏空結構，只做空；均線糾結就等。逆著結構的訊號標「逆勢，不做」。日線方向只列出來參考，不擋訊號。</li>
     </ul>
   </details>
   <details><summary>什麼時候更新</summary>
@@ -369,15 +369,19 @@ const ENGINE = (() => {
     const levels = [...hi.slice(-30).map(i => cs[i].h), ...lo.slice(-30).map(i => cs[i].l),
       ...poi.all.map(z => z.type === 'BEAR' ? z.bot : z.top), cur.hi, cur.lo];
     const dd = daily.slice(0, -1), dc = dd.map(b => b.c), e20 = ema(dc, 20).pop(), e52 = ema(dc, 52).pop(), c = dc[dc.length - 1];
-    let bias = 'both', why = `日線收盤 ${f(c)}、EMA20 ${f(e20)}、EMA52 ${f(e52)} 沒有一致方向：多空都可以，但部位減半`;
-    if (c < e20 && e20 < e52) { bias = 'short'; why = `日線收盤 ${f(c)} 在 EMA20 ${f(e20)} 之下，EMA20 也在 EMA52 ${f(e52)} 之下：大方向偏空，只做空、不做多`; }
-    else if (c > e20 && e20 > e52) { bias = 'long'; why = `日線收盤 ${f(c)} 在 EMA20 ${f(e20)} 之上，EMA20 也在 EMA52 ${f(e52)} 之上：大方向偏多，只做多、不做空`; }
+    // 方向判斷照戴博模擬器 analyzeStrategies 的 isBullTrend / isBearTrend：15m、含正在跑的那根 K
+    const L = cs.length - 1, lc = cs[L].c, le = E[L], ls = S[L];
+    let bias = 'flat', why = `15 分鐘收盤 ${f(lc)}、EMA20 ${f(le)}、SMA20 ${f(ls)}：均線糾結震盪，尚未拉開方向，等收盤明確站穩或跌破再進場`;
+    if (lc > le && le >= ls) { bias = 'long'; why = `15 分鐘收盤 ${f(lc)} 站上 EMA20 ${f(le)}，且 EMA20 ≥ SMA20 ${f(ls)}：偏多結構，只做多`; }
+    else if (lc < le && le <= ls) { bias = 'short'; why = `15 分鐘收盤 ${f(lc)} 跌破 EMA20 ${f(le)}，且 EMA20 ≤ SMA20 ${f(ls)}：偏空結構，只做空`; }
+    const dbias = c < e20 && e20 < e52 ? '偏空' : c > e20 && e20 > e52 ? '偏多' : '不明';
+    const daily_why = `日線收盤 ${f(c)}、EMA20 ${f(e20)}、EMA52 ${f(e52)}，日線${dbias}（只供參考，不影響訊號）`;
     const ctx = {px, hi, lo, levels, E, S, atr, poi};
     const strats = [s1(cs, ctx), s2(cs, ctx), s3(cs, ctx), s4(df, ctx)];
-    strats.forEach(s => s.ideas.forEach(i => { i.counter = bias !== 'both' && i.dir !== bias; }));
+    strats.forEach(s => s.ideas.forEach(i => { i.counter = i.dir !== bias; }));
     const n = cs.length, off = n - 1 - 64;
     const zone = z => ({x: Math.max(0, z.i - off), bot: z.bot, top: z.top});
-    return {made: Date.now(), closed: cs[n - 2].ts, px, bias, bias_why: why,
+    return {made: Date.now(), closed: cs[n - 2].ts, px, bias, bias_why: why, daily_why,
       bars: cs.slice(off, n - 1).map((b, k) => [b.ts, b.o, b.h, b.l, b.c, E[off + k], S[off + k]]),
       sup: poi.clean.filter(z => z.type === 'BEAR').map(zone), dem: poi.clean.filter(z => z.type === 'BULL').map(zone),
       bsl: cur.hi, ssl: cur.lo, strats};
@@ -418,9 +422,9 @@ function header() {
 
 function render() {
   const [p, agree, nPlan] = choose(); pick = p;
-  $('bias').textContent = `${{short: '大方向偏空', long: '大方向偏多', both: '大方向不明'}[D.bias]}：${D.bias_why}。`;
+  $('bias').textContent = `${{short: '偏空結構', long: '偏多結構', flat: '均線糾結'}[D.bias]}：${D.bias_why}。${D.daily_why}。`;
   if (!p) {
-    $('headline').innerHTML = '<span class="st flat">空手</span>不用下單。';
+    $('headline').innerHTML = `<span class="st flat">空手</span>${{long: '偏多結構，但還沒到進場點', short: '偏空結構，但還沒到進場點', flat: '均線糾結，等方向'}[D.bias]}，不用下單。`;
     $('reason').textContent = '四個策略現在都沒有出現進場訊號，照戴博說的：該空手就空手。下面每個策略有寫它在等什麼' + (nPlan ? `；另外有 ${nPlan} 張「預備掛單」，想先埋伏才掛，不掛也可以。` : '。');
   } else {
     const n = agree(p.dir);
@@ -527,7 +531,7 @@ function ticket() {
     `送出前核對：預估強平價約 <b class="num">${f0(liq)}</b>，${!liqOk ? '比止損先到！把槓桿調低。' : Math.abs(liq - p.entry) < 1.5 * risk ? '在止損外面，但離止損太近，插針可能先被強平，建議調低槓桿。' : '在止損外面，OK。'}`,
     `槓桿 ${lev}x 不會改變打到止損虧多少（數量是照風險 % 算的），只會讓保證金變少、強平價變近。`,
     p.rr == null ? '不設止盈：賺多少看你什麼時候出場，止損一定要設。' : `盈虧比 ${p.rr.toFixed(1)}${p.rr < 1.5 ? '，低於 1.5，不划算。' : '。'}`,
-    p.counter ? '這張逆著日線大方向，照規則不做，只是讓你看。' : '', note,
+    p.counter ? (D.bias === 'flat' ? '均線糾結，照模擬器的建議等方向拉開，這張不做，只是讓你看。' : '這張逆著 15 分鐘均線結構，照規則不做，只是讓你看。') : '', note,
     p.key === 'ma' ? '委託類型用限價、價格填 SMA20：就是戴博說的「啟動價格設在均線」。SMA20 會移動，每根 K 收完重新整理一次，價位有變就改單。' : p.status === 'soon' ? '這是「準備」：先在派網把欄位填好，等這頁變成「確定」再按送出；條件沒成立就取消。' : p.status === 'plan' ? '限價單掛著之後，超過 1 小時沒成交就重新整理，看新的價位再改單。' : '',
     p.key === 'dai' ? '戴博規則的出場看 CCI：止盈只是保護用，CCI 回到 0 就手動平倉。' : '',
   ].filter(Boolean).join('<br>');
