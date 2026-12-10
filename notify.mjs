@@ -57,7 +57,10 @@ if (msg) {
 fs.writeFileSync(STATE, JSON.stringify({key, at: Date.now()}));
 
 // 手動測試：node notify.mjs --test 會直接發一則測試訊息
-if (process.argv.includes('--test') && process.env.DISCORD_WEBHOOK) {
-  await fetch(process.env.DISCORD_WEBHOOK, {method: 'POST', headers: {'Content-Type': 'application/json'},
+if (process.argv.includes('--test')) {
+  if (!process.env.DISCORD_WEBHOOK) throw new Error('沒有設定 DISCORD_WEBHOOK，測試訊息沒送出');
+  const r = await fetch(process.env.DISCORD_WEBHOOK, {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({content: `@everyone ✅ 測試通知：BTC 下單訊號已經接上 Discord。目前狀態：${key === 'flat' ? '空手' : key.split('|').slice(0, 2).join('／').replace('soon', '準備').replace('now', '確定')}，現價 ${f0(D.px)}`, allowed_mentions: {parse: ['everyone']}})});
+  console.log('測試訊息：Discord 回傳 HTTP', r.status);
+  if (!r.ok) throw new Error('測試訊息送不出去，檢查 webhook 網址');
 }
