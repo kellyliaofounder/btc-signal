@@ -116,7 +116,7 @@ details li{margin:4px 0}
     <ul>
       <li>你的框架鐵律是「只做現貨、不開槓桿」。這頁的空單只能用合約下，等於偏離鐵律。先用模擬帳戶練，真錢要不要做，由你決定。</li>
       <li>做多的訊號另外附現貨的下法，不用槓桿。</li>
-      <li>方向濾網照戴博模擬器：15 分鐘收盤在 EMA20 之上、且 EMA20 ≥ SMA20 是偏多結構，只做多；反過來是偏空結構，只做空；均線糾結就等。逆著結構的訊號標「逆勢，不做」。日線方向只列出來參考，不擋訊號。</li>
+      <li>方向濾網照戴博模擬器：15 分鐘收盤在 EMA20 之上、且 EMA20 ≥ SMA20 是偏多結構，只做多；反過來是偏空結構，只做空；均線糾結就等。糾結時如果有策略出現訊號，會先顯示「準備」，等收盤站穩或跌破、結構轉成同方向，才變成「確定」。逆著結構的訊號標「逆勢，不做」。日線方向只列出來參考，不擋訊號。</li>
     </ul>
   </details>
   <details><summary>什麼時候更新</summary>
@@ -378,7 +378,19 @@ const ENGINE = (() => {
     const daily_why = `日線收盤 ${f(c)}、EMA20 ${f(e20)}、EMA52 ${f(e52)}，日線${dbias}（只供參考，不影響訊號）`;
     const ctx = {px, hi, lo, levels, E, S, atr, poi};
     const strats = [s1(cs, ctx), s2(cs, ctx), s3(cs, ctx), s4(df, ctx)];
-    strats.forEach(s => s.ideas.forEach(i => { i.counter = i.dir !== bias; }));
+    // 均線糾結：模擬器說「等收盤明確站穩或跌破再進場」。有進場／快要進場訊號的，降成「準備」，確定條件＝結構轉成同方向
+    const need = d => d === 'long'
+      ? `15 分鐘收盤站穩 EMA20 ${f(le)} 之上，而且 EMA20 ≥ SMA20 ${f(ls)}（模擬器變成偏多結構）`
+      : `15 分鐘收盤跌破 EMA20 ${f(le)}，而且 EMA20 ≤ SMA20 ${f(ls)}（模擬器變成偏空結構）`;
+    strats.forEach(s => s.ideas.forEach(i => {
+      if (bias !== 'flat') { i.counter = i.dir !== bias; return; }
+      if (i.status === 'plan') { i.counter = true; return; }
+      i.counter = false; i.waitTrend = true; i.status = 'soon';
+      const k = i.why.findIndex(w => w.startsWith('確定條件'));
+      const cond = `確定條件：${k >= 0 ? i.why[k].replace(/^確定條件：/, '').replace(/，那時再.*$/, '') + '，而且' : ''}${need(i.dir)}`;
+      if (k >= 0) i.why.splice(k, 1);
+      i.why.splice(1, 0, cond);
+    }));
     const n = cs.length, off = n - 1 - 64;
     const zone = z => ({x: Math.max(0, z.i - off), bot: z.bot, top: z.top});
     return {made: Date.now(), closed: cs[n - 2].ts, px, bias, bias_why: why, daily_why,
