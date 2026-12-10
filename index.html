@@ -333,7 +333,7 @@ const ENGINE = (() => {
     return out;
   }
   async function run(fetchFn = fetch) {
-    const [raw, daily, k4] = await Promise.all([klines('15m', 600, fetchFn), klines('1d', 120, fetchFn), klines('4h', 200, fetchFn)]);
+    const [raw, daily] = await Promise.all([klines('15m', 600, fetchFn), klines('1d', 120, fetchFn)]);
     const all = indicators(raw), live = all[all.length - 1];
     const df = all.slice(19, -1);   // 戴博私教（CCI）：只用已收盤的 K
     const cs = raw.slice(-350);     // 模擬器一樣抓最近 350 根（含正在跑的那根）
@@ -348,13 +348,12 @@ const ENGINE = (() => {
     const ctx = {px, hi, lo, levels, E, S, atr, poi};
     const strats = [s1(cs, ctx), s2(cs, ctx), s3(cs, ctx), s4(df, ctx)];
     strats.forEach(s => s.ideas.forEach(i => { i.counter = bias !== 'both' && i.dir !== bias; }));
-    const e4 = ema(k4.slice(0, -1).map(b => b.c), 20).pop();
     const n = cs.length, off = n - 1 - 64;
     const zone = z => ({x: Math.max(0, z.i - off), bot: z.bot, top: z.top});
     return {made: Date.now(), closed: cs[n - 2].ts, px, bias, bias_why: why,
       bars: cs.slice(off, n - 1).map((b, k) => [b.ts, b.o, b.h, b.l, b.c, E[off + k], S[off + k]]),
       sup: poi.clean.filter(z => z.type === 'BEAR').map(zone), dem: poi.clean.filter(z => z.type === 'BULL').map(zone),
-      bsl: cur.hi, ssl: cur.lo, h4: {ema: e4}, strats};
+      bsl: cur.hi, ssl: cur.lo, strats};
   }
   return {run};
 })();
@@ -409,13 +408,7 @@ function render() {
         <button type="button" data-s="${si}" data-i="${ii}">看這張的下單欄位</button></div>`;
     }).join('');
     return `<article class="card"><h3>${esc(s.name)}</h3><div class="sub">${esc(s.sub)}</div><p>${esc(s.state)}</p>${list || '<p class="muted">目前沒有可下的單。</p>'}</article>`;
-  }).join('') + (() => {
-    const e = D.h4.ema, g = D.px / e - 1;
-    const v = g > 0.02 ? `現價在它上方 ${(g * 100).toFixed(1)}%，漲過頭，不追。` : g < -0.02 ? `現價在它下方 ${(-g * 100).toFixed(1)}%，比均線便宜，但先看日線方向。` : '現價貼近均線，就是開網格的位置。';
-    return `<article class="card"><h3>網格開單價：4H EMA20</h3><div class="sub">戴博 12/9：開單價設在均線，等它來自首</div>
-      <p><b class="num" style="font-size:22px">${f0(e)}</b>　<span class="muted">現價 ${f0(D.px)}（${g >= 0 ? '+' : ''}${(g * 100).toFixed(1)}%）</span></p><p>${v}</p>
-      <ul class="muted" style="font-size:14px;padding-left:1.2em;margin:6px 0"><li>派網開網格時，打開「進階設定 → 觸發價格」，填這個數字，機器人等價格到了才開單。</li><li>均線會移動，2～3 天沒觸發就改成新的價位。</li></ul></article>`;
-  })();
+  }).join('');
   header(); ticket(); draw();
 }
 
