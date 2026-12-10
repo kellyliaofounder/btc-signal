@@ -444,7 +444,7 @@ function render() {
 function finish() {
   $('cards').innerHTML = D.strats.map((s, si) => {
     const list = s.ideas.map((i, ii) => {
-      const flag = i.counter ? '逆勢，不做' : (i.rr != null && i.rr < 1.5) ? '盈虧比不到 1.5，不做' : ({now: '確定：現在進場', soon: '準備：快要有訊號，先填好不送出', plan: '預備掛單（可選，不掛就是空手）'}[i.status]);
+      const flag = i.counter ? (D.bias === 'flat' ? '均線糾結，等方向' : '逆勢，不做') : (i.rr != null && i.rr < 1.5) ? '盈虧比不到 1.5，不做' : ({now: '確定：現在進場', soon: '準備：快要有訊號，先填好不送出', plan: '預備掛單（可選，不掛就是空手）'}[i.status]);
       return `<div class="idea"><div><span class="tag ${i.dir}">${word(i.dir)}</span>　<span class="muted">${flag}</span></div>
         <div class="lv"><span>進 <b class="num">${f0(i.entry)}</b>（${i.order}）</span><span class="sl">損 <b class="num">${f0(i.sl)}</b></span><span class="tp">盈 <b class="num">${i.tp == null ? '不設' : f0(i.tp)}</b></span>${i.rr == null ? '' : `<span>盈虧比 ${i.rr.toFixed(1)}</span>`}</div>
         <ul>${i.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
@@ -507,7 +507,7 @@ function ticket() {
   const liq = sh ? p.entry * (1 + 1 / lev - 0.004) : p.entry * (1 - 1 / lev + 0.004), liqOk = sh ? liq > p.sl : liq < p.sl;
   const loss = qty * risk, gain = p.tp == null ? 0 : qty * Math.abs(p.tp - p.entry);
   const t10 = p.entry * (sh ? 0.9 : 1.1), t20 = p.entry * (sh ? 0.8 : 1.2);
-  $('tkTitle').textContent = `${p.counter ? '（逆勢）' : ''}${word(p.dir)}｜${p.strat}`;
+  $('tkTitle').textContent = `${p.counter ? (D.bias === 'flat' ? '（糾結）' : '（逆勢）') : ''}${word(p.dir)}｜${p.strat}`;
   $('tkSub').textContent = {now: '確定：現在送出', soon: '準備：先填好，還不要送出', plan: '預備掛單（可選）'}[p.status];
   const r = [
     ['去哪裡', '派網 App → 交易 → 合約 → BTCUSDT 永續（U 本位）', ''],
