@@ -112,9 +112,10 @@ details li{margin:4px 0}
 </div>
 
 <section class="band" style="padding-top:0">
-  <details><summary>先讀：這頁跟你的交易框架衝突的地方</summary>
+  <details><summary>先讀：下合約單前的規則</summary>
     <ul>
-      <li>你的框架鐵律是「只做現貨、不開槓桿」。這頁的空單只能用合約下，等於偏離鐵律。先用模擬帳戶練，真錢要不要做，由你決定。</li>
+      <li>你的框架 12/10 改成可以用合約和高倍數（照戴博）。前提：逐倉、每筆先算好最大虧損、強平價一定要在止損外面；這頁選的倍數讓強平價離止損不到 1.5 倍風險時會警告。</li>
+      <li>策略 1 的止損放在最近的擺動點外面（戴博回測過的版本）。高倍數時，止損距離決定倉位大小，不是反過來。</li>
       <li>做多的訊號另外附現貨的下法，不用槓桿。</li>
       <li>方向濾網照戴博模擬器：15 分鐘收盤在 EMA20 之上、且 EMA20 ≥ SMA20 是偏多結構，只做多；反過來是偏空結構，只做空；均線糾結就等。糾結時如果有策略出現訊號，會先顯示「準備」，等收盤站穩或跌破、結構轉成同方向，才變成「確定」。逆著結構的訊號標「逆勢，不做」。日線方向只列出來參考，不擋訊號。</li>
     </ul>
@@ -230,6 +231,26 @@ const ENGINE = (() => {
     return {hi: Math.max(...sl.map(c => c.h)), lo: Math.min(...sl.map(c => c.l))};
   }
 
+  // 擺動點止損：戴博 12/2 演講回測的版本是「停損設在擺動點」。
+  // 多單找 end 之前最近一個確認過的擺動低點（左右各 2 根），而且至少要在進場價下方 0.5 個平均波幅（自訂），
+  // 再往外多留 0.2 個平均波幅（自訂）。找不到就退回最近 12 根的極值。
+  function swingStop(cs, end, dir, entry, a) {
+    const sh = dir === 'short', from = Math.max(0, end - 80), seg = cs.slice(from, end);
+    const [hi, lo] = swings(seg);
+    const idx = (sh ? hi : lo).slice().reverse();
+    for (const j of idx) {
+      const p = sh ? seg[j].h : seg[j].l;
+      if (sh ? p >= entry + 0.5 * a : p <= entry - 0.5 * a) return {sl: sh ? p + 0.2 * a : p - 0.2 * a, swing: p, t: seg[j].ts};
+    }
+    const r = cs.slice(Math.max(0, end - 12), end);
+    const p = sh ? Math.max(...r.map(c => c.h)) : Math.min(...r.map(c => c.l));
+    return {sl: sh ? Math.max(p, entry + 0.5 * a) + 0.2 * a : Math.min(p, entry - 0.5 * a) - 0.2 * a, swing: null, t: null};
+  }
+  const hm = ts => { const t = new Date(ts); return `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`; };
+  const stopWhy = (st, sh) => st.swing != null
+    ? `止損放在 ${hm(st.t)} 那個擺動${sh ? '高點' : '低點'} ${f(st.swing)} 再${sh ? '上' : '下'}去一點：戴博回測過的版本就是「停損設在擺動點」；多留的 0.2 個平均波幅是自訂`
+    : '附近找不到夠遠的擺動點，暫時放在最近 12 根 K 的極值外面（自訂）';
+
   // 策略 1：戴博 12/10 教的 SMA20 穿越（紅 EMA20 當警訊）
   function s1(cs, ctx) {
     const n = cs.length, S = ctx.S, E = ctx.E, a = ctx.atr[n - 2], px = ctx.px;
@@ -242,22 +263,19 @@ const ENGINE = (() => {
     const lb = cs[n - 2], lv = cs[n - 1];
     const liveX = lb.c <= S[n - 2] && lv.c > S[n - 1] ? 'long' : lb.c >= S[n - 2] && lv.c < S[n - 1] ? 'short' : null;
     if (liveX) {  // 這根還沒收盤就已經穿過去：收盤站得住，再下一根就是第二根 K
-      const lsh = liveX === 'short', r12 = cs.slice(n - 13, n), sm = S[n - 1];
-      const lsl = lsh ? Math.max(Math.max(...r12.map(c => c.h)), sm + 0.5 * a) + 0.2 * a : Math.min(Math.min(...r12.map(c => c.l)), sm - 0.5 * a) - 0.2 * a;
+      const lsh = liveX === 'short', sm = S[n - 1], lst = swingStop(cs, n - 1, liveX, sm, a), lsl = lst.sl;
       out.state = `現在這根 K 正在${lsh ? '跌破' : '站上'}藍色 SMA20 ${f(sm)}（還沒收盤）。收盤如果站得住，下一根開始時就是第二根 K，可以先把派網的單填好。`;
       out.ideas.push({dir: liveX, status: 'soon', entry: sm, sl: lsl, tp: null, tp_why: '不設止盈，讓它跑', order: '限價', rr: null, noTp: true, ema: E[n - 2],
-        why: [`這根 K 正在${lsh ? '跌破' : '站上'}藍色 SMA20，收盤確認後再下一根進場`, '不設止盈，讓它跑：K 棒反向快碰到紅色 EMA20 就出場', '一有利潤就把止損拉到開倉價']});
+        why: [`這根 K 正在${lsh ? '跌破' : '站上'}藍色 SMA20，收盤確認後再下一根進場`, '不設止盈，讓它跑：K 棒反向快碰到紅色 EMA20 就出場', '一有利潤就把止損拉到開倉價', stopWhy(lst, lsh)]});
       return out;
     }
     if (x < 0) { out.state = '最近 80 根都沒有 K 棒收盤穿過藍色 SMA20。'; return out; }
     const sh = d === 'short', k = n - 1 - x, sma = S[n - 1], ema = E[n - 2], t = new Date(cs[x].ts);
     const when = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')} 那根 K 收盤${sh ? '跌破' : '站上'}藍色 SMA20`;
-    const sinceX = cs.slice(Math.max(x, n - 13), n - 1);  // 穿越後、最多看最近 12 根
-    const sl = sh ? Math.max(Math.max(...sinceX.map(c => c.h)), sma + 0.5 * a) + 0.2 * a
-                  : Math.min(Math.min(...sinceX.map(c => c.l)), sma - 0.5 * a) - 0.2 * a;
+    const st = swingStop(cs, n - 1, d, sma, a), sl = st.sl;
     const warn = `紅色 EMA20 目前 ${f(ema)}：K 棒${sh ? '往上' : '往下'}快碰到它就是警訊，準備出場`;
     const exitWhy = ['不設止盈，讓它跑：K 棒反向快碰到紅色 EMA20 就出場，或自己設 +10%／+20% 的目標', '一有利潤就把止損拉到開倉價；被打掉就照訊號再開',
-      '戴博沒有說止損放哪：這裡放在最近 12 根 K（穿越之後）的極值外面，而且至少離均線半個平均波幅（自訂）'];
+      stopWhy(st, sh)];
     const mk = (status, why0) => ({dir: d, status, entry: sma, sl, tp: null, tp_why: '不設止盈，讓它跑', order: '限價', rr: null, noTp: true,
       why: [why0, ...exitWhy], ema});
     if (k === 1) {
