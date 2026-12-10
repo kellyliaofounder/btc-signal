@@ -1,0 +1,37 @@
+name: BTC 訊號通知
+on:
+  schedule:
+    - cron: '1,16,31,46 * * * *'   # 每根 15 分 K 收盤後約 1 分鐘（GitHub 常會晚幾分鐘）
+  workflow_dispatch:
+    inputs:
+      test:
+        description: '發一則測試訊息到 Discord'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: notify
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: sig-state-${{ github.run_id }}
+          restore-keys: sig-state-
+      - run: node notify.mjs ${{ inputs.test && '--test' || '' }}
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: state.json
+          key: sig-state-${{ github.run_id }}
