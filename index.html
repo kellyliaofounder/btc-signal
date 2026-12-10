@@ -17,6 +17,7 @@ h1{font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0 0 6px;font-weight:80
 h2{font-size:22px;margin:0 0 10px;line-height:1.25}
 h3{font-size:17px;margin:0}
 .meta{color:var(--mute);font-size:14px;display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+.st{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:8px;font-size:.7em;vertical-align:middle;color:#fff}.st.now{background:var(--dn)}.st.soon{background:#e08a00}.st.flat{background:var(--mute)}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--soft);color:var(--up)}
 .warn{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:light-dark(#fff1f0,#2b1515);border:1px solid var(--dn);font-size:15px}
 .verdict{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
@@ -72,7 +73,7 @@ details li{margin:4px 0}
 <body>
 <header class="band">
   <h1>BTC 下單訊號</h1>
-  <div class="meta"><span id="stamp">抓取行情中…</span><span id="fresh" class="pill" hidden></span><button type="button" id="reload" class="main">重新抓</button></div>
+  <div class="meta"><span id="stamp">抓取行情中…</span><span id="fresh" class="pill" hidden></span><span id="next" class="muted"></span></div>
   <div id="err" class="warn" hidden></div>
 </header>
 
@@ -122,7 +123,9 @@ details li{margin:4px 0}
     <ul>
       <li>每次打開或重新整理這頁，手機會直接向幣安抓最新的 K 線重算，不用開電腦、也不花任何費用。</li>
       <li>只用已經收盤的 15 分鐘 K 棒判讀，所以同一根 K 棒裡重抓，結論通常不會變；每到 :00、:15、:30、:45 過後再看。</li>
-      <li>畫面放著超過 15 分鐘沒重抓，最上面會提醒你按「重新抓」。</li>
+      <li>頁面開著會自動更新：每根 15 分鐘 K 收盤後幾秒重抓一次，中間每 3 分鐘再看一次，不用按按鈕。</li>
+      <li>三種狀態：<b>空手</b>＝不用下單；<b>準備</b>＝快要有訊號，先在派網把欄位填好但不要送出；<b>確定</b>＝訊號成立，現在送出。手機支援的話，變成準備或確定時會震動。</li>
+      <li>手機螢幕關掉或切到別的 App 時瀏覽器會暫停，回到這頁會馬上重抓。</li>
     </ul>
   </details>
   <details><summary>四個策略的規則</summary>
@@ -236,6 +239,16 @@ const ENGINE = (() => {
       if (cs[i - 1].c <= S[i - 1] && cs[i].c > S[i]) { x = i; d = 'long'; break; }
       if (cs[i - 1].c >= S[i - 1] && cs[i].c < S[i]) { x = i; d = 'short'; break; }
     }
+    const lb = cs[n - 2], lv = cs[n - 1];
+    const liveX = lb.c <= S[n - 2] && lv.c > S[n - 1] ? 'long' : lb.c >= S[n - 2] && lv.c < S[n - 1] ? 'short' : null;
+    if (liveX) {  // 這根還沒收盤就已經穿過去：收盤站得住，再下一根就是第二根 K
+      const lsh = liveX === 'short', r12 = cs.slice(n - 13, n), sm = S[n - 1];
+      const lsl = lsh ? Math.max(Math.max(...r12.map(c => c.h)), sm + 0.5 * a) + 0.2 * a : Math.min(Math.min(...r12.map(c => c.l)), sm - 0.5 * a) - 0.2 * a;
+      out.state = `現在這根 K 正在${lsh ? '跌破' : '站上'}藍色 SMA20 ${f(sm)}（還沒收盤）。收盤如果站得住，下一根開始時就是第二根 K，可以先把派網的單填好。`;
+      out.ideas.push({dir: liveX, status: 'soon', entry: sm, sl: lsl, tp: null, tp_why: '不設止盈，讓它跑', order: '限價', rr: null, noTp: true, ema: E[n - 2],
+        why: [`這根 K 正在${lsh ? '跌破' : '站上'}藍色 SMA20，收盤確認後再下一根進場`, '不設止盈，讓它跑：K 棒反向快碰到紅色 EMA20 就出場', '一有利潤就把止損拉到開倉價']});
+      return out;
+    }
     if (x < 0) { out.state = '最近 80 根都沒有 K 棒收盤穿過藍色 SMA20。'; return out; }
     const sh = d === 'short', k = n - 1 - x, sma = S[n - 1], ema = E[n - 2], t = new Date(cs[x].ts);
     const when = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')} 那根 K 收盤${sh ? '跌破' : '站上'}藍色 SMA20`;
@@ -245,12 +258,13 @@ const ENGINE = (() => {
     const warn = `紅色 EMA20 目前 ${f(ema)}：K 棒${sh ? '往上' : '往下'}快碰到它就是警訊，準備出場`;
     const exitWhy = ['不設止盈，讓它跑：K 棒反向快碰到紅色 EMA20 就出場，或自己設 +10%／+20% 的目標', '一有利潤就把止損拉到開倉價；被打掉就照訊號再開',
       '戴博沒有說止損放哪：這裡放在最近 12 根 K（穿越之後）的極值外面，而且至少離均線半個平均波幅（自訂）'];
-    if (k === 1) {
-      out.state = `${when}。下一根就是「第二根 K」，等這根收完、下一根開始時進場，啟動價設在 SMA20（現在 ${f(sma)}）。${warn}。`;
-      return out;
-    }
     const mk = (status, why0) => ({dir: d, status, entry: sma, sl, tp: null, tp_why: '不設止盈，讓它跑', order: '限價', rr: null, noTp: true,
       why: [why0, ...exitWhy], ema});
+    if (k === 1) {
+      out.state = `${when}。現在這根收完、下一根開始時就是「第二根 K」，啟動價設在 SMA20（現在 ${f(sma)}）。${warn}。`;
+      out.ideas.push(mk('soon', `${when}，下一根就是第二根 K：先把單填好，下一根開始再送出`));
+      return out;
+    }
     if (k === 2) {
       out.state = `${when}，現在是之後的第二根 K：進場，啟動價設在 SMA20 ${f(sma)}。${warn}。`;
       out.ideas.push(mk('now', `${when}，現在是第二根 K，啟動價設在藍色 SMA20`));
@@ -271,14 +285,14 @@ const ENGINE = (() => {
     bear.forEach(z => {
       const sl = z.top + 0.3 * a;
       if (b.h >= z.bot && b.c < z.bot && b.c < b.o) out.ideas.push(idea('short', 'now', px, sl, takeProfit('short', px, sl, ctx.levels, a), '市價', [`上一根碰進看跌供給區 ${f(z.bot)}～${f(z.top)} 後收黑、被壓回區外`]));
-      else if (z.bot > px) out.ideas.push(idea('short', 'plan', z.bot, sl, takeProfit('short', z.bot, sl, ctx.levels, a), '限價',
+      else if (z.bot > px) out.ideas.push(idea('short', z.bot - px < a ? 'soon' : 'plan', z.bot, sl, takeProfit('short', z.bot, sl, ctx.levels, a), '限價',
         [`看跌供給區 ${f(z.bot)}～${f(z.top)}：之前在這裡被大量賣單壓下來，反彈到區下緣先掛空`, '止損放在區上緣再上去一點：站上整個區＝賣壓被吃掉、理由不成立']));
       else out.state += ` 價格已經在 ${f(z.bot)}～${f(z.top)} 區內，等它被壓回區外再說。`;
     });
     bull.forEach(z => {
       const sl = z.bot - 0.3 * a;
       if (b.l <= z.top && b.c > z.top && b.c > b.o) out.ideas.push(idea('long', 'now', px, sl, takeProfit('long', px, sl, ctx.levels, a), '市價', [`上一根碰進看漲需求區 ${f(z.bot)}～${f(z.top)} 後收紅、被撐回區外`]));
-      else if (z.top < px) out.ideas.push(idea('long', 'plan', z.top, sl, takeProfit('long', z.top, sl, ctx.levels, a), '限價',
+      else if (z.top < px) out.ideas.push(idea('long', px - z.top < a ? 'soon' : 'plan', z.top, sl, takeProfit('long', z.top, sl, ctx.levels, a), '限價',
         [`看漲需求區 ${f(z.bot)}～${f(z.top)}：之前在這裡被大量買單撐上去，回檔到區上緣先掛多`, '止損放在區下緣再下去一點']));
       else out.state += ` 價格已經在 ${f(z.bot)}～${f(z.top)} 區內，等它被撐回區外再說。`;
     });
@@ -297,11 +311,13 @@ const ENGINE = (() => {
     }
     if (!found) { out.state = `觀察前高 BSL ${f(cur.hi)} 與前低 SSL ${f(cur.lo)}（模擬器的算法：前 35 根的最高、最低）。等影線戳過其中一條、收盤又收回來，才算掃蕩。`; return out; }
     const {d, j, lvl} = found, sh = d === 'short', word = sh ? '前高 BSL' : '前低 SSL';
-    if (j === n - 1) { out.state = `現在這根 K 正在掃${word} ${f(lvl)}（還沒收盤）。收盤要收回來才算數，之後再等結構轉變（MSS）。`; return out; }
     const piv = (sh ? ctx.lo : ctx.hi).filter(i => i < j), mss = piv.length ? (sh ? cs[piv[piv.length - 1]].l : cs[piv[piv.length - 1]].h) : null;
+    const wick = sh ? Math.max(...cs.slice(j, n).map(c => c.h)) : Math.min(...cs.slice(j, n).map(c => c.l)), sl = sh ? wick + 0.2 * a : wick - 0.2 * a;
+    const soon = why0 => { if (mss != null) out.ideas.push(idea(d, 'soon', mss, sl, takeProfit(d, mss, sl, ctx.levels, a), '市價',
+      [why0, `確定條件：15 分 K 收盤${sh ? '跌破' : '站上'} ${f(mss)}（結構轉變 MSS），那時再市價進場`, `止損放在影線${sh ? '最高' : '最低'}點 ${f(wick)} 外面`])); };
+    if (j === n - 1) { out.state = `現在這根 K 正在掃${word} ${f(lvl)}（還沒收盤）。收盤要收回來才算數，之後再等收盤${sh ? '跌破' : '站上'} ${f(mss)}（MSS）。`; soon(`這根 K 正在掃${word} ${f(lvl)}`); return out; }
     const closes = cs.slice(j, n - 1).map(c => c.c), broke = mss != null && (sh ? Math.min(...closes) < mss : Math.max(...closes) > mss);
-    if (!broke) { out.state = `${f(lvl)} 的${word}被影線掃過、收盤收回（模擬器：留意${sh ? '空' : '多'}頭 MSS）。還差最後一步：收盤${sh ? '跌破' : '站上'} ${f(mss)} 才進場。`; return out; }
-    const wick = sh ? cs[j].h : cs[j].l, sl = sh ? wick + 0.2 * a : wick - 0.2 * a;
+    if (!broke) { out.state = `${f(lvl)} 的${word}被影線掃過、收盤收回（模擬器：留意${sh ? '空' : '多'}頭 MSS）。還差最後一步：收盤${sh ? '跌破' : '站上'} ${f(mss)} 才進場。`; soon(`${word} ${f(lvl)} 已被掃過、收盤收回`); return out; }
     out.state = `${f(lvl)} 的${word}被掃過又收回，之後收盤${sh ? '跌破' : '站上'} ${f(mss)}，結構轉變成立。`;
     out.ideas.push(idea(d, 'now', px, sl, takeProfit(d, px, sl, ctx.levels, a), '市價',
       [`影線戳過 ${f(lvl)} 掃掉${sh ? '空單' : '多單'}的止損，收盤又收回來`, `止損放在那根影線${sh ? '最高' : '最低'}點 ${f(wick)} 外面`]));
@@ -321,7 +337,18 @@ const ENGINE = (() => {
     }
     const n = df.length, last = df[n - 1], E = last.ema, a = last.atr, px = ctx.px;
     const out = {key: 'dai', name: '戴博私教', sub: 'EMA20＋CCI14', ideas: []};
-    if (pos === 0) { out.state = `沒有部位。收盤${last.c > E ? '在' : '不在'} EMA20 ${f(E)} 之上，CCI ${Math.round(last.cci)}。${last.c > E ? '等 CCI 往上穿過 +100 才做多。' : '等 CCI 往下穿過 0 才做空。'}`; return out; }
+    if (pos === 0) {
+      out.state = `沒有部位。收盤${last.c > E ? '在' : '不在'} EMA20 ${f(E)} 之上，CCI ${Math.round(last.cci)}。${last.c > E ? '等 CCI 往上穿過 +100 才做多。' : '等 CCI 往下穿過 0 才做空。'}`;
+      const up = last.cci > df[n - 2].cci, r8 = df.slice(-8);
+      const near = last.c > E ? (last.cci >= 60 && last.cci <= 100 && up ? 'long' : null) : (last.cci >= 0 && last.cci <= 40 && !up ? 'short' : null);
+      if (near) {
+        const sl0 = near === 'long' ? Math.min(...r8.map(x => x.l)) - 0.3 * a : Math.max(...r8.map(x => x.h)) + 0.3 * a;
+        const tp0 = takeProfit(near, px, sl0, ctx.levels, a); tp0[1] = '規則是 CCI 回到中線就平倉；這個價位只是保護用的止盈';
+        out.state += ` CCI 已經接近門檻，下一根收盤可能就有訊號。`;
+        out.ideas.push(idea(near, 'soon', px, sl0, tp0, '市價', [`CCI ${Math.round(last.cci)} 正往${near === 'long' ? '上靠近 +100' : '下靠近 0'}`, `確定條件：下一根收盤 CCI ${near === 'long' ? '穿過 +100' : '跌破 0'}，那時再市價進場`, '止損放在最近 8 根 K 的極值外面']));
+      }
+      return out;
+    }
     const d = pos === 1 ? 'long' : 'short', r8 = df.slice(-8);
     const sl = d === 'long' ? Math.min(...r8.map(x => x.l)) - 0.3 * a : Math.max(...r8.map(x => x.h)) + 0.3 * a;
     const tp = takeProfit(d, px, sl, ctx.levels, a); tp[1] = '規則是 CCI 回到中線就平倉；這個價位只是保護用的止盈';
@@ -375,7 +402,9 @@ function choose() {
   D.strats.forEach(s => s.ideas.forEach(i => ideas.push(Object.assign({strat: s.name, key: s.key}, i))));
   const ok = ideas.filter(i => !i.counter && (i.rr == null || i.rr >= 1.5)).sort((a, b) => (b.status === 'now') - (a.status === 'now') || (b.rr ?? 3) - (a.rr ?? 3));
   // 戴博：要空手的時候就空手。只有「現在進場」的訊號才當主要指令，掛單計畫只放在策略卡當可選項
-  return [ok.find(i => i.status === 'now') || null, d => new Set(ok.filter(i => i.dir === d && i.status === 'now').map(i => i.key)).size, ok.filter(i => i.status === 'plan').length];
+  // 有「確定」用確定；沒有就看有沒有「準備」（快要有訊號，先把派網填好）；都沒有就空手
+  const top = ok.find(i => i.status === 'now') || ok.find(i => i.status === 'soon') || null;
+  return [top, d => new Set(ok.filter(i => i.dir === d && top && i.status === top.status).map(i => i.key)).size, ok.filter(i => i.status === 'plan').length];
 }
 
 function header() {
@@ -384,25 +413,34 @@ function header() {
   $('fresh').hidden = false;
   $('fresh').textContent = age < 1 ? '最新' : `${age} 分鐘前`;
   $('fresh').style.color = age > 15 ? 'var(--dn)' : '';
-  if (age > 15) { $('err').hidden = false; $('err').textContent = `畫面已經 ${age} 分鐘沒更新，「市價」指令可能過期了，按「重新抓」。`; }
+  if (age > 15) { $('err').hidden = false; $('err').textContent = `畫面已經 ${age} 分鐘沒更新，「市價」指令可能過期了，下拉重新整理一次。`; }
 }
 
 function render() {
   const [p, agree, nPlan] = choose(); pick = p;
   $('bias').textContent = `${{short: '大方向偏空', long: '大方向偏多', both: '大方向不明'}[D.bias]}：${D.bias_why}。`;
   if (!p) {
-    $('headline').textContent = '空手，不用下單。';
+    $('headline').innerHTML = '<span class="st flat">空手</span>不用下單。';
     $('reason').textContent = '四個策略現在都沒有出現進場訊號，照戴博說的：該空手就空手。下面每個策略有寫它在等什麼' + (nPlan ? `；另外有 ${nPlan} 張「預備掛單」，想先埋伏才掛，不掛也可以。` : '。');
   } else {
     const n = agree(p.dir);
-    $('headline').innerHTML = p.order === '市價'
+    if (p.status === 'soon') {
+      $('headline').innerHTML = `<span class="st soon">準備</span>快要${word(p.dir)}，先把派網填好，<b>還不要送出</b>`;
+      $('reason').textContent = `依據「${p.strat}」：${p.why[0]}。${p.why[1] && p.why[1].startsWith('確定條件') ? p.why[1] + '。' : ''}網頁變成「確定」才按送出；條件沒成立就取消。`;
+      return finish();
+    }
+    $('headline').innerHTML = `<span class="st now">確定</span>` + (p.order === '市價'
       ? `${word(p.dir)}，市價進場，止損 <span class="slab num">${f0(p.sl)}</span>`
-      : `${word(p.dir)}，啟動價掛在 <span class="slab num">${f0(p.entry)}</span>，止損 ${f0(p.sl)}`;
+      : `${word(p.dir)}，啟動價掛在 <span class="slab num">${f0(p.entry)}</span>，止損 ${f0(p.sl)}`);
     $('reason').textContent = `依據「${p.strat}」：${p.why[0]}。${p.rr == null ? '不設止盈' : '盈虧比 ' + p.rr.toFixed(1)}${n > 1 ? `，另有 ${n - 1} 個策略也看${word(p.dir).slice(1)}` : ''}。`;
   }
+  finish();
+}
+
+function finish() {
   $('cards').innerHTML = D.strats.map((s, si) => {
     const list = s.ideas.map((i, ii) => {
-      const flag = i.counter ? '逆勢，不做' : (i.rr != null && i.rr < 1.5) ? '盈虧比不到 1.5，不做' : (i.status === 'now' ? '現在進場' : '預備掛單（可選，不掛就是空手）');
+      const flag = i.counter ? '逆勢，不做' : (i.rr != null && i.rr < 1.5) ? '盈虧比不到 1.5，不做' : ({now: '確定：現在進場', soon: '準備：快要有訊號，先填好不送出', plan: '預備掛單（可選，不掛就是空手）'}[i.status]);
       return `<div class="idea"><div><span class="tag ${i.dir}">${word(i.dir)}</span>　<span class="muted">${flag}</span></div>
         <div class="lv"><span>進 <b class="num">${f0(i.entry)}</b>（${i.order}）</span><span class="sl">損 <b class="num">${f0(i.sl)}</b></span><span class="tp">盈 <b class="num">${i.tp == null ? '不設' : f0(i.tp)}</b></span>${i.rr == null ? '' : `<span>盈虧比 ${i.rr.toFixed(1)}</span>`}</div>
         <ul>${i.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
@@ -466,7 +504,7 @@ function ticket() {
   const loss = qty * risk, gain = p.tp == null ? 0 : qty * Math.abs(p.tp - p.entry);
   const t10 = p.entry * (sh ? 0.9 : 1.1), t20 = p.entry * (sh ? 0.8 : 1.2);
   $('tkTitle').textContent = `${p.counter ? '（逆勢）' : ''}${word(p.dir)}｜${p.strat}`;
-  $('tkSub').textContent = p.status === 'now' ? '現在進場' : '預備掛單（可選）';
+  $('tkSub').textContent = {now: '確定：現在送出', soon: '準備：先填好，還不要送出', plan: '預備掛單（可選）'}[p.status];
   const r = [
     ['去哪裡', '派網 App → 交易 → 合約 → BTCUSDT 永續（U 本位）', ''],
     ['保證金模式', '逐倉', ''],
@@ -490,17 +528,31 @@ function ticket() {
     `槓桿 ${lev}x 不會改變打到止損虧多少（數量是照風險 % 算的），只會讓保證金變少、強平價變近。`,
     p.rr == null ? '不設止盈：賺多少看你什麼時候出場，止損一定要設。' : `盈虧比 ${p.rr.toFixed(1)}${p.rr < 1.5 ? '，低於 1.5，不划算。' : '。'}`,
     p.counter ? '這張逆著日線大方向，照規則不做，只是讓你看。' : '', note,
-    p.key === 'ma' ? '委託類型用限價、價格填 SMA20：就是戴博說的「啟動價格設在均線」。SMA20 會移動，每根 K 收完重新整理一次，價位有變就改單。' : p.status === 'plan' ? '限價單掛著之後，超過 1 小時沒成交就重新整理，看新的價位再改單。' : '',
+    p.key === 'ma' ? '委託類型用限價、價格填 SMA20：就是戴博說的「啟動價格設在均線」。SMA20 會移動，每根 K 收完重新整理一次，價位有變就改單。' : p.status === 'soon' ? '這是「準備」：先在派網把欄位填好，等這頁變成「確定」再按送出；條件沒成立就取消。' : p.status === 'plan' ? '限價單掛著之後，超過 1 小時沒成交就重新整理，看新的價位再改單。' : '',
     p.key === 'dai' ? '戴博規則的出場看 CCI：止盈只是保護用，CCI 回到 0 就手動平倉。' : '',
   ].filter(Boolean).join('<br>');
 }
 
 async function load() {
   if (busy) return; busy = true;
-  $('reload').textContent = '抓取中…'; $('err').hidden = true;
-  try { D = await ENGINE.run(); $('app').hidden = false; render(); }
-  catch (e) { $('err').hidden = false; $('err').textContent = `抓不到幣安行情（${e.message}）。檢查網路後再按「重新抓」。`; }
-  finally { busy = false; $('reload').textContent = '重新抓'; }
+  $('next').textContent = '更新中…'; $('err').hidden = true;
+  const was = pick && pick.status;
+  try {
+    D = await ENGINE.run(); $('app').hidden = false; render();
+    const st = pick ? pick.status : 'flat';
+    document.title = st === 'now' ? '確定！BTC 下單訊號' : st === 'soon' ? '準備｜BTC 下單訊號' : 'BTC 下單訊號';
+    if (st !== was && (st === 'now' || st === 'soon') && navigator.vibrate) navigator.vibrate(st === 'now' ? [300, 150, 300] : 200);
+  } catch (e) { $('err').hidden = false; $('err').textContent = `抓不到幣安行情（${e.message}），稍後會自動再試。`; }
+  finally { busy = false; schedule(); }
+}
+
+// 自動更新：每根 15 分 K 收盤後幾秒重抓一次，中間每 3 分鐘看一次價格（準備中的訊號才跟得上）
+let timer = null;
+function schedule() {
+  clearTimeout(timer);
+  const now = Date.now(), bar = Math.ceil(now / 900000) * 900000 + 6000, mid = now + 180000, at = Math.min(bar, mid);
+  timer = setTimeout(load, at - now);
+  $('next').textContent = `下次自動更新 ${hm(new Date(at))}`;
 }
 
 $('eq').value = eq; $('rk').value = rk;
@@ -517,7 +569,6 @@ $('cards').addEventListener('click', e => { const b = e.target.closest('button[d
   const s = D.strats[+b.dataset.s]; pick = Object.assign({strat: s.name, key: s.key}, s.ideas[+b.dataset.i]);
   ticket(); draw();
   const t = $('ticket'); t.scrollIntoView({behavior: 'smooth', block: 'start'}); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 900); });
-$('reload').addEventListener('click', load);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D && Date.now() - D.made > 60000) load(); });
 setInterval(() => D && header(), 30000);
 load();
