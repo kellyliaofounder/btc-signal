@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 下單訊號</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* 委託單樣式：白底墨色、關鍵價位黃色色塊；結論 → 圖 → 委託單 → 四個策略 → 規則；手機單欄 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6570,#9aa5b1);--line:light-dark(#e3e7eb,#2a323b);--soft:light-dark(#f4f6f8,#171d24);--hi:#ffd84a;--up:light-dark(#0f8a4b,#35c27a);--dn:light-dark(#d6332b,#ff6159);--card:light-dark(#fff,#141a21)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800}
+h2{font-size:22px;margin:0 0 10px;line-height:1.25}
+h3{font-size:17px;margin:0}
+.meta{color:var(--mute);font-size:14px;display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--soft);color:var(--up)}
+.warn{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:light-dark(#fff1f0,#2b1515);border:1px solid var(--dn);font-size:15px}
+.verdict{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.verdict{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.big{font-size:clamp(22px,4.4vw,32px);font-weight:800;line-height:1.2;margin:10px 0}
+.slab{background:var(--hi);color:#101418;padding:0 .2em;border-radius:3px;white-space:nowrap}
+.bias{font-size:15px;color:var(--mute)}
+.fig{position:relative;min-height:340px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.ticket{border:2px solid var(--ink);border-radius:14px;overflow:hidden}
+.th{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;padding:14px 16px;background:var(--ink);color:var(--bg)}
+.th b{font-size:19px}
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 16px;background:var(--soft);border-bottom:1px solid var(--line)}
+label{font-size:13px;color:var(--mute);display:block}
+input{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.seg{display:flex;gap:6px}.seg button{flex:1}
+button{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.on,button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rows{margin:0;padding:0;list-style:none}
+.rows li{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}
+.rows .k{color:var(--mute);font-size:14px}
+.rows .v{font-weight:700;font-variant-numeric:tabular-nums}
+.rows .v small{font-weight:400;color:var(--mute);display:block;font-size:13px}
+.rows .cp{min-height:36px;padding:4px 10px;font-size:13px}
+@media(max-width:600px){.rows li{grid-template-columns:5.2em minmax(0,1fr) auto;padding:10px 12px;gap:8px}.set{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.set .levs{grid-column:1/-1}}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sl{color:var(--dn)}.tp{color:var(--up)}
+.check{padding:12px 16px;background:var(--soft);font-size:14px}
+.check.bad{background:light-dark(#fff1f0,#2b1515)}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card)}
+.card .sub{color:var(--mute);font-size:13px}
+.card p{margin:8px 0;font-size:15px}
+.idea{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.idea .tag{font-weight:800}
+.idea ul{margin:6px 0;padding-left:1.2em;font-size:14px;color:var(--mute)}
+.idea .lv{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:14px}
+.tag.short{color:var(--dn)}.tag.long{color:var(--up)}
+.muted{color:var(--mute)}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+details li{margin:4px 0}
+.foot{font-size:13px;color:var(--mute)}
+#app[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){.ticket{transition:box-shadow .3s}.ticket.flash{box-shadow:0 0 0 4px var(--hi)}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>BTC 下單訊號</h1>
+  <div class="meta"><span id="stamp">抓取行情中…</span><span id="fresh" class="pill" hidden></span><button type="button" id="reload" class="main">重新抓</button></div>
+  <div id="err" class="warn" hidden></div>
+</header>
+
+<div id="app" hidden>
+<section class="band verdict" style="padding-top:0">
+  <div>
+    <div class="muted">現在怎麼做</div>
+    <div class="big" id="headline"></div>
+    <p id="reason" style="margin:0 0 10px"></p>
+    <p class="bias" id="bias"></p>
+  </div>
+  <div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="BTC 15 分鐘 K 線，標出均線、供需區、前高前低與下單價位"></svg></div>
+    <div class="legend"><span><i style="background:#e0533d"></i>EMA20</span><span><i style="background:#2f7de1"></i>SMA20</span><span><i style="background:rgba(214,51,43,.35)"></i>供給區</span><span><i style="background:rgba(15,138,75,.35)"></i>需求區</span><span>虛線：前高 BSL／前低 SSL</span></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="ticket" id="ticket">
+    <div class="th"><b id="tkTitle">派網下單欄位</b><span id="tkSub"></span></div>
+    <div class="set">
+      <div><label for="eq">本金（USDT）</label><input id="eq" type="number" inputmode="decimal" min="0" step="100"></div>
+      <div><label for="rk">每筆最多虧（%）</label><input id="rk" type="number" inputmode="decimal" min="0.1" max="5" step="0.1"></div>
+      <div class="levs"><label>槓桿</label><div class="seg" id="levs"></div></div>
+    </div>
+    <ul class="rows" id="rows"></ul>
+    <div class="check" id="check"></div>
+  </div>
+  <p class="foot">欄位名稱照派網 App 的合約下單頁寫，版本不同可能略有差異，以畫面為準。數量是照「打到止損最多虧本金的 X%」倒推的。本金等設定只存在這支手機。</p>
+</section>
+
+<section class="band" style="padding-top:0">
+  <h2>四個策略各自怎麼看</h2>
+  <div class="grid" id="cards"></div>
+</section>
+</div>
+
+<section class="band" style="padding-top:0">
+  <details><summary>先讀：這頁跟你的交易框架衝突的地方</summary>
+    <ul>
+      <li>你的框架鐵律是「只做現貨、不開槓桿」。這頁的空單只能用合約下，等於偏離鐵律。先用模擬帳戶練，真錢要不要做，由你決定。</li>
+      <li>做多的訊號另外附現貨的下法，不用槓桿。</li>
+      <li>大方向濾網：逆著日線方向的訊號會標「逆勢，不做」，也不會被選成上面的主要指令。</li>
+    </ul>
+  </details>
+  <details><summary>什麼時候更新</summary>
+    <ul>
+      <li>每次打開或重新整理這頁，手機會直接向幣安抓最新的 K 線重算，不用開電腦、也不花任何費用。</li>
+      <li>只用已經收盤的 15 分鐘 K 棒判讀，所以同一根 K 棒裡重抓，結論通常不會變；每到 :00、:15、:30、:45 過後再看。</li>
+      <li>畫面放著超過 15 分鐘沒重抓，最上面會提醒你按「重新抓」。</li>
+    </ul>
+  </details>
+  <details><summary>四個策略的規則</summary>
+    <ul>
+      <li><b>均線回踩</b>：EMA20 在 SMA20 之下而且往下＝空頭。價格反彈碰到 EMA20、收黑 K 被打回才空。多頭反過來。（模擬器的「策略 1」沒看到定義，這是依它畫的兩條均線推定的版本）</li>
+      <li><b>POI 供需區</b>：一根陽線之後 3 根內大跌超過 1.5 倍平均波幅，那根陽線的範圍就是供給區；需求區反過來。收盤穿過就失效。在區邊緣掛限價單，止損放在區的另一邊外面。</li>
+      <li><b>ICT / SMC</b>：前高上面堆著空單的止損（BSL），前低下面堆著多單的止損（SSL）。影線戳過、收盤收回＝掃流動性；之後收盤跌破（或站上）前一個轉折點＝結構轉變，才進場。止損放在掃過的那根影線外面。</li>
+      <li><b>戴博私教</b>：收盤在 EMA20 之上、CCI 往上穿過 +100 做多，CCI 回到 0 平倉；收盤在 EMA20 之下、CCI 往下穿過 0 做空，CCI 站回 0 或收盤站回 EMA20 平倉。</li>
+      <li>止盈一律放在「下一個會有人接的地方」之前，盈虧比至少 1.5；找不到就用 2 倍風險。</li>
+      <li>前三個策略是照圖上概念寫成的固定規則，還沒有回測。</li>
+    </ul>
+  </details>
+  <p class="foot">資料：幣安公開 K 線（15 分鐘、日線），連不上時改用幣安備援網址。這不是投資建議，是把學過的規則照表操課。</p>
+</section>
+
+<script>
+/*ENGINE-START*/
+const ENGINE = (() => {
+  const URLS = ['https://api.binance.com', 'https://data-api.binance.vision'];
+  async function klines(iv, limit, fetchFn) {
+    let last;
+    for (const base of URLS) {
+      try {
+        const r = await fetchFn(`${base}/api/v3/klines?symbol=BTCUSDT&interval=${iv}&limit=${limit}`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        return j.map(x => ({ts: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4]}));
+      } catch (e) { last = e; }
+    }
+    throw last;
+  }
+  const ema = (a, n) => { const k = 2 / (n + 1), out = []; a.forEach((x, i) => out.push(i ? x * k + out[i - 1] * (1 - k) : x)); return out; };
+  const roll = (a, n, fn) => a.map((_, i) => i < n - 1 ? NaN : fn(a.slice(i - n + 1, i + 1)));
+  const mean = s => s.reduce((p, q) => p + q, 0) / s.length;
+  function indicators(raw) {
+    const c = raw.map(b => b.c), e = ema(c, 20), s = roll(c, 20, mean);
+    const tr = raw.map((b, i) => i ? Math.max(b.h - b.l, Math.abs(b.h - raw[i - 1].c), Math.abs(b.l - raw[i - 1].c)) : b.h - b.l);
+    const atr = roll(tr, 14, mean);
+    const tp = raw.map(b => (b.h + b.l + b.c) / 3);
+    const cci = roll(tp, 14, w => { const m = mean(w), md = mean(w.map(x => Math.abs(x - m))); return (w[w.length - 1] - m) / (0.015 * md); });
+    return raw.map((b, i) => Object.assign({}, b, {ema: e[i], sma: s[i], atr: atr[i], cci: cci[i]}));
+  }
+  function swings(df, k = 2) {
+    const hi = [], lo = [];
+    for (let i = k; i < df.length - k; i++) {
+      const L = df.slice(i - k, i), R = df.slice(i + 1, i + k + 1);
+      if (df[i].h > Math.max(...L.map(b => b.h)) && df[i].h >= Math.max(...R.map(b => b.h))) hi.push(i);
+      if (df[i].l < Math.min(...L.map(b => b.l)) && df[i].l <= Math.min(...R.map(b => b.l))) lo.push(i);
+    }
+    return [hi, lo];
+  }
+  function zones(df) {
+    const n = df.length, sup = [], dem = [];
+    for (let i = Math.max(20, n - 200); i < n - 3; i++) {
+      const b = df[i], nx = df.slice(i + 1, i + 4), after = df.slice(i + 1);
+      if (b.c > b.o && Math.min(...nx.map(x => x.l)) < b.l - 1.5 * b.atr && !after.some(x => x.c > b.h)) sup.push({i, bot: b.o, top: b.h});
+      if (b.c < b.o && Math.max(...nx.map(x => x.h)) > b.h + 1.5 * b.atr && !after.some(x => x.c < b.l)) dem.push({i, bot: b.l, top: b.o});
+    }
+    return [sup, dem];
+  }
+  function takeProfit(d, entry, sl, levels, atr) {
+    const risk = Math.abs(entry - sl);
+    if (d === 'short') {
+      for (const lv of levels.filter(x => x < entry).sort((a, b) => b - a)) if (entry - (lv + 0.1 * atr) >= 1.5 * risk) return [lv + 0.1 * atr, '下一個支撐（前低／需求區）之前'];
+      return [entry - 2 * risk, '下方沒有夠遠的支撐，用 2 倍風險'];
+    }
+    for (const lv of levels.filter(x => x > entry).sort((a, b) => a - b)) if ((lv - 0.1 * atr) - entry >= 1.5 * risk) return [lv - 0.1 * atr, '下一個壓力（前高／供給區）之前'];
+    return [entry + 2 * risk, '上方沒有夠遠的壓力，用 2 倍風險'];
+  }
+  const idea = (dir, status, entry, sl, [tp, tp_why], order, why) => ({dir, status, entry, sl, tp, tp_why, order, why, rr: entry !== sl ? Math.abs(tp - entry) / Math.abs(entry - sl) : 0});
+  const f = x => x == null ? '—' : Math.round(x).toLocaleString('en-US');
+
+  function s1(df, ctx) {
+    const n = df.length, b = df[n - 1], E = df[n - 1].ema, S = df[n - 1].sma, a = b.atr, px = ctx.px;
+    const down = E < S && E < df[n - 5].ema, up = E > S && E > df[n - 5].ema;
+    const out = {key: 'ma', name: '均線回踩', sub: 'EMA20 / SMA20', ideas: [], state: ''};
+    if (!down && !up) { out.state = '兩條均線糾結、方向不明，這個策略先不做。'; return out; }
+    const d = down ? 'short' : 'long', sg = down ? 1 : -1;
+    out.state = `均線${down ? '空頭' : '多頭'}排列：EMA20 ${f(E)} ${down ? '低於' : '高於'} SMA20 ${f(S)}，且 EMA20 ${down ? '往下' : '往上'}。做法是等價格${down ? '反彈' : '回檔'}碰到 EMA20 被打回再進場。`;
+    const touched = down ? (b.h >= E && b.c < E && b.c < b.o) : (b.l <= E && b.c > E && b.c > b.o);
+    if (touched) {
+      const t3 = df.slice(-3), sl = down ? Math.max(...t3.map(x => x.h)) + 0.3 * a : Math.min(...t3.map(x => x.l)) - 0.3 * a;
+      out.ideas.push(idea(d, 'now', px, sl, takeProfit(d, px, sl, ctx.levels, a), '市價',
+        [`上一根 15 分 K 碰到 EMA20 ${f(E)} 後收${down ? '黑' : '紅'}，被打回來了`, `止損放在最近 3 根 K 的${down ? '最高' : '最低'}點外面`]));
+    } else if ((px - E) * sg < 0) {
+      const ent = E;
+      let hs = down ? ctx.hi.filter(i => i > n - 24).map(i => df[i].h) : ctx.lo.filter(i => i > n - 24).map(i => df[i].l);
+      hs = hs.filter(x => (x - ent) * sg > 0);
+      const sl = down ? (hs.length ? Math.max(...hs) : ent + a) + 0.3 * a : (hs.length ? Math.min(...hs) : ent - a) - 0.3 * a;
+      out.ideas.push(idea(d, 'plan', ent, sl, takeProfit(d, ent, sl, ctx.levels, a), '限價',
+        [`價格還沒${down ? '反彈' : '回檔'}到 EMA20，先在均線掛限價單等`, 'EMA20 會移動：超過 1 小時沒成交，就改掛到新的 EMA20', `止損放在最近的${down ? '前高' : '前低'}外面`]));
+    } else out.state += ` 現在價格已經${down ? '站上' : '跌破'} EMA20，回踩失敗，等收回均線${down ? '下' : '上'}方再說。`;
+    return out;
+  }
+  function s2(df, ctx) {
+    const n = df.length, b = df[n - 1], a = b.atr, px = ctx.px;
+    const sup = ctx.sup.filter(z => z.top > px).sort((p, q) => p.bot - q.bot).slice(0, 2);
+    const dem = ctx.dem.filter(z => z.bot < px).sort((p, q) => q.top - p.top).slice(0, 2);
+    const rng = zs => zs.map(z => `${f(z.bot)}～${f(z.top)}`).join('、') || '沒有';
+    const out = {key: 'poi', name: 'POI 供需區', sub: '訂單塊', ideas: [], state: `上方供給區：${rng(sup)}；下方需求區：${rng(dem)}。`};
+    const z = sup[0];
+    if (z) {
+      const sl = z.top + 0.3 * a;
+      if (b.h >= z.bot && b.c < z.bot && b.c < b.o) out.ideas.push(idea('short', 'now', px, sl, takeProfit('short', px, sl, ctx.levels, a), '市價', [`上一根碰進供給區 ${f(z.bot)}～${f(z.top)} 後收黑、被壓回區外`]));
+      else if (z.bot > px) out.ideas.push(idea('short', 'plan', z.bot, sl, takeProfit('short', z.bot, sl, ctx.levels, a), '限價',
+        [`之前價格在 ${f(z.bot)}～${f(z.top)} 被大量賣單壓下來，反彈到區下緣先掛空`, '止損放在區上緣再上去一點：價格站上整個區＝賣壓被吃掉、理由不成立']));
+    }
+    const y = dem[0];
+    if (y) {
+      const sl = y.bot - 0.3 * a;
+      if (b.l <= y.top && b.c > y.top && b.c > b.o) out.ideas.push(idea('long', 'now', px, sl, takeProfit('long', px, sl, ctx.levels, a), '市價', [`上一根碰進需求區 ${f(y.bot)}～${f(y.top)} 後收紅、被撐回區外`]));
+      else if (y.top < px) out.ideas.push(idea('long', 'plan', y.top, sl, takeProfit('long', y.top, sl, ctx.levels, a), '限價',
+        [`之前價格在 ${f(y.bot)}～${f(y.top)} 被大量買單撐上去，回檔到區上緣先掛多`, '止損放在區下緣再下去一點']));
+    }
+    return out;
+  }
+  function s3(df, ctx) {
+    const n = df.length, a = df[n - 1].atr, px = ctx.px, H = df.map(b => b.h), Lw = df.map(b => b.l), C = df.map(b => b.c);
+    const hi = ctx.hi.filter(i => i > n - 96), lo = ctx.lo.filter(i => i > n - 96);
+    const bsl = hi.filter(i => H[i] > Math.max(...H.slice(i + 1))).map(i => H[i]);
+    const ssl = lo.filter(i => Lw[i] < Math.min(...Lw.slice(i + 1))).map(i => Lw[i]);
+    const out = {key: 'smc', name: 'ICT / SMC', sub: '掃流動性＋結構轉變', ideas: [], bsl: bsl.length ? Math.min(...bsl) : null, ssl: ssl.length ? Math.max(...ssl) : null};
+    let found = null;
+    for (let j = n - 1; j > n - 5 && !found; j--) {
+      const up = hi.filter(i => i < j - 1 && Math.max(...H.slice(i + 1, j)) < H[i] && H[i] < H[j] && C[j] < H[i]).map(i => H[i]);
+      const dn = lo.filter(i => i < j - 1 && Math.min(...Lw.slice(i + 1, j)) > Lw[i] && Lw[i] > Lw[j] && C[j] > Lw[i]).map(i => Lw[i]);
+      if (up.length) { const p = lo.filter(i => i < j); found = ['short', j, Math.max(...up), p.length ? Lw[p[p.length - 1]] : null]; }
+      else if (dn.length) { const p = hi.filter(i => i < j); found = ['long', j, Math.min(...dn), p.length ? H[p[p.length - 1]] : null]; }
+    }
+    if (!found) { out.state = `上方前高 BSL ${f(out.bsl)}、下方前低 SSL ${f(out.ssl)}，最近 4 根都沒有掃到。等影線戳過其中一條、收盤又收回來，才算掃流動性。`; return out; }
+    const [d, j, lvl, mss] = found, sh = d === 'short', wick = sh ? H[j] : Lw[j];
+    const after = C.slice(j), broke = mss != null && (sh ? Math.min(...after) < mss : Math.max(...after) > mss);
+    const word = sh ? '前高 BSL' : '前低 SSL';
+    if (!broke) { out.state = `${f(lvl)} 的${word}剛被影線掃過又收回。還差最後一步：收盤${sh ? '跌破' : '站上'} ${f(mss)}（結構轉變 MSS）才進場。`; return out; }
+    const sl = sh ? wick + 0.2 * a : wick - 0.2 * a;
+    out.state = `${f(lvl)} 的${word}被掃過又收回，之後收盤${sh ? '跌破' : '站上'} ${f(mss)}，結構轉變成立。`;
+    out.ideas.push(idea(d, 'now', px, sl, takeProfit(d, px, sl, ctx.levels, a), '市價',
+      [`影線戳過 ${f(lvl)} 掃掉${sh ? '空單' : '多單'}的止損，收盤又收回來`, `止損放在那根影線${sh ? '最高' : '最低'}點 ${f(wick)} 外面：剛被掃過的地方短時間不太會再被掃`]));
+    return out;
+  }
+  function s4(df, ctx) {
+    let pos = 0, entry = 0, ent = 0;
+    for (let i = 1; i < df.length; i++) {
+      const above = df[i].c > df[i].ema, cci = df[i].cci, prev = df[i - 1].cci;
+      if (pos === 1 && cci <= 0) pos = 0;
+      else if (pos === -1 && (cci > 0 || above)) pos = 0;
+      if (pos === 0) {
+        if (above && prev <= 100 && 100 < cci) { pos = 1; entry = df[i].c; ent = i; }
+        else if (!above && prev >= 0 && 0 > cci) { pos = -1; entry = df[i].c; ent = i; }
+      }
+    }
+    const n = df.length, last = df[n - 1], E = last.ema, a = last.atr, px = ctx.px;
+    const out = {key: 'dai', name: '戴博私教', sub: 'EMA20＋CCI14', ideas: []};
+    if (pos === 0) { out.state = `沒有部位。收盤${last.c > E ? '在' : '不在'} EMA20 ${f(E)} 之上，CCI ${Math.round(last.cci)}。${last.c > E ? '等 CCI 往上穿過 +100 才做多。' : '等 CCI 往下穿過 0 才做空。'}`; return out; }
+    const d = pos === 1 ? 'long' : 'short', r8 = df.slice(-8);
+    const sl = d === 'long' ? Math.min(...r8.map(x => x.l)) - 0.3 * a : Math.max(...r8.map(x => x.h)) + 0.3 * a;
+    const tp = takeProfit(d, px, sl, ctx.levels, a); tp[1] = '規則是 CCI 回到中線就平倉；這個價位只是保護用的止盈';
+    const bars = n - 1 - ent, exit = d === 'long' ? 'CCI 跌回 0 以下就平倉' : 'CCI 站回 0 以上，或收盤站回 EMA20 就平倉';
+    if (bars === 0) {
+      out.state = `上一根剛出現${d === 'long' ? '做多' : '做空'}訊號（CCI ${Math.round(last.cci)}）。出場：${exit}。`;
+      out.ideas.push(idea(d, 'now', px, sl, tp, '市價', [d === 'long' ? '收盤在 EMA20 之上，CCI 往上穿過 +100' : '收盤在 EMA20 之下，CCI 往下穿過 0', `出場看指標：${exit}`, '止損是保護用的，放在最近 8 根 K 的極值外面']));
+    } else out.state = `${d === 'long' ? '多' : '空'}單訊號在 ${bars} 根 K（約 ${bars * 15} 分鐘）前出現，進場價 ${f(entry)}，還沒到出場條件。已經在單上就續抱；沒上車的不追，等下一次訊號。出場：${exit}。`;
+    return out;
+  }
+  async function run(fetchFn = fetch) {
+    const [raw, daily] = await Promise.all([klines('15m', 600, fetchFn), klines('1d', 120, fetchFn)]);
+    const all = indicators(raw), live = all[all.length - 1];
+    const df = all.slice(19, -1);
+    const px = live.c, [hi, lo] = swings(df), [sup, dem] = zones(df);
+    const levels = [...hi.slice(-30).map(i => df[i].h), ...lo.slice(-30).map(i => df[i].l), ...sup.map(z => z.bot), ...dem.map(z => z.top)];
+    const dd = daily.slice(0, -1), dc = dd.map(b => b.c), e20 = ema(dc, 20).pop(), e52 = ema(dc, 52).pop(), c = dc[dc.length - 1];
+    let bias = 'both', why = `日線收盤 ${f(c)}、EMA20 ${f(e20)}、EMA52 ${f(e52)} 沒有一致方向：多空都可以，但部位減半`;
+    if (c < e20 && e20 < e52) { bias = 'short'; why = `日線收盤 ${f(c)} 在 EMA20 ${f(e20)} 之下，EMA20 也在 EMA52 ${f(e52)} 之下：大方向偏空，只做空、不做多`; }
+    else if (c > e20 && e20 > e52) { bias = 'long'; why = `日線收盤 ${f(c)} 在 EMA20 ${f(e20)} 之上，EMA20 也在 EMA52 ${f(e52)} 之上：大方向偏多，只做多、不做空`; }
+    const ctx = {px, hi, lo, sup, dem, levels};
+    const strats = [s1(df, ctx), s2(df, ctx), s3(df, ctx), s4(df, ctx)];
+    strats.forEach(s => s.ideas.forEach(i => { i.counter = bias !== 'both' && i.dir !== bias; }));
+    const off = df.length - 64, tail = df.slice(-64);
+    return {made: Date.now(), closed: df[df.length - 1].ts, px, bias, bias_why: why,
+      bars: tail.map(b => [b.ts, b.o, b.h, b.l, b.c, b.ema, b.sma]),
+      sup: sup.filter(z => z.top > px).slice(0, 2).map(z => ({x: Math.max(0, z.i - off), bot: z.bot, top: z.top})),
+      dem: dem.filter(z => z.bot < px).slice(-2).map(z => ({x: Math.max(0, z.i - off), bot: z.bot, top: z.top})),
+      bsl: strats[2].bsl, ssl: strats[2].ssl, strats};
+  }
+  return {run};
+})();
+/*ENGINE-END*/
+
+{
+const $ = id => document.getElementById(id);
+const f0 = x => x == null ? '—' : Number(x).toLocaleString('en-US', {maximumFractionDigits: 0});
+const f1 = x => Number(x).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const word = d => d === 'short' ? '做空' : '做多';
+const hm = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+const store = {get(k, v) { try { const x = localStorage.getItem('btcsig-' + k); return x == null ? v : JSON.parse(x); } catch (e) { return v; } },
+  set(k, v) { try { localStorage.setItem('btcsig-' + k, JSON.stringify(v)); } catch (e) {} }};
+let D = null, pick = null, eq = store.get('eq', 1000), rk = store.get('rk', 1), lev = store.get('lev', 3), busy = false;
+
+function choose() {
+  const ideas = [];
+  D.strats.forEach(s => s.ideas.forEach(i => ideas.push(Object.assign({strat: s.name, key: s.key}, i))));
+  const ok = ideas.filter(i => !i.counter && i.rr >= 1.5).sort((a, b) => (b.status === 'now') - (a.status === 'now') || b.rr - a.rr);
+  return [ok[0] || null, d => new Set(ok.filter(i => i.dir === d).map(i => i.key)).size];
+}
+
+function header() {
+  const age = Math.round((Date.now() - D.made) / 60000);
+  $('stamp').textContent = `${hm(new Date(D.made))} 抓的｜現價 ${f1(D.px)}｜最後收盤 K ${hm(new Date(D.closed))}`;
+  $('fresh').hidden = false;
+  $('fresh').textContent = age < 1 ? '最新' : `${age} 分鐘前`;
+  $('fresh').style.color = age > 15 ? 'var(--dn)' : '';
+  if (age > 15) { $('err').hidden = false; $('err').textContent = `畫面已經 ${age} 分鐘沒更新，「市價」指令可能過期了，按「重新抓」。`; }
+}
+
+function render() {
+  const [p, agree] = choose(); pick = p;
+  $('bias').textContent = `${{short: '大方向偏空', long: '大方向偏多', both: '大方向不明'}[D.bias]}：${D.bias_why}。`;
+  if (!p) {
+    $('headline').textContent = '沒有可以做的單，等。';
+    $('reason').textContent = '四個策略都沒有順著大方向、盈虧比夠的進場點。下面每個策略有寫它在等什麼。';
+  } else {
+    const n = agree(p.dir);
+    $('headline').innerHTML = p.status === 'now'
+      ? `${word(p.dir)}，市價進場，止損 <span class="slab num">${f0(p.sl)}</span>`
+      : `${p.dir === 'short' ? '掛空' : '掛多'}在 <span class="slab num">${f0(p.entry)}</span>，等價格過來`;
+    $('reason').textContent = `依據「${p.strat}」：${p.why[0]}。盈虧比 ${p.rr.toFixed(1)}${n > 1 ? `，另有 ${n - 1} 個策略也看${word(p.dir).slice(1)}` : ''}。`;
+  }
+  $('cards').innerHTML = D.strats.map((s, si) => {
+    const list = s.ideas.map((i, ii) => {
+      const flag = i.counter ? '逆勢，不做' : i.rr < 1.5 ? '盈虧比不到 1.5，不做' : (i.status === 'now' ? '現在進場' : '掛限價單等');
+      return `<div class="idea"><div><span class="tag ${i.dir}">${word(i.dir)}</span>　<span class="muted">${flag}</span></div>
+        <div class="lv"><span>進 <b class="num">${f0(i.entry)}</b>（${i.order}）</span><span class="sl">損 <b class="num">${f0(i.sl)}</b></span><span class="tp">盈 <b class="num">${f0(i.tp)}</b></span><span>盈虧比 ${i.rr.toFixed(1)}</span></div>
+        <ul>${i.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+        <button type="button" data-s="${si}" data-i="${ii}">看這張的下單欄位</button></div>`;
+    }).join('');
+    return `<article class="card"><h3>${esc(s.name)}</h3><div class="sub">${esc(s.sub)}</div><p>${esc(s.state)}</p>${list || '<p class="muted">目前沒有可下的單。</p>'}</article>`;
+  }).join('');
+  header(); ticket(); draw();
+}
+
+const svg = $('chart');
+function draw() {
+  if (!D) return;
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const B = D.bars, R = W < 520 ? 72 : 84, L = 6, T = 12, Bm = 18;
+  const near = v => v != null && Math.abs(v / D.px - 1) < 0.035;
+  const ys = B.flatMap(b => [b[2], b[3]]), marks = [];
+  D.sup.concat(D.dem).forEach(z => { if (near(z.bot)) ys.push(z.bot); if (near(z.top)) ys.push(z.top); });
+  [D.bsl, D.ssl].forEach(v => near(v) && ys.push(v));
+  if (pick) [pick.entry, pick.sl, pick.tp].forEach(v => near(v) && ys.push(v));
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const X = i => L + (i + 0.5) * (W - L - R) / B.length, Y = v => T + (hi - v) / (hi - lo) * (H - T - Bm);
+  const cw = Math.max(2, (W - L - R) / B.length * 0.62);
+  let s = '';
+  const zone = (z, col) => { if (z.top < lo || z.bot > hi) return; const y1 = Y(Math.min(z.top, hi)), y2 = Y(Math.max(z.bot, lo));
+    s += `<rect x="${X(z.x) - cw / 2}" y="${y1}" width="${W - R - X(z.x) + cw / 2}" height="${Math.max(2, y2 - y1)}" fill="${col}"/>`; };
+  D.sup.forEach(z => zone(z, 'rgba(214,51,43,.16)')); D.dem.forEach(z => zone(z, 'rgba(15,138,75,.16)'));
+  const hline = (v, col, txt, dash) => { if (v == null || v < lo || v > hi) return; const y = Y(v);
+    s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.4" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+    marks.push({y, col, txt: `${txt} ${f0(v)}`}); };
+  hline(D.bsl, '#d6332b', 'BSL', 1); hline(D.ssl, '#0f8a4b', 'SSL', 1);
+  if (pick) { hline(pick.sl, '#d6332b', '損', 0); hline(pick.tp, '#0f8a4b', '盈', 0); hline(pick.entry, 'currentColor', '進', 0); }
+  B.forEach((b, i) => { const col = b[4] >= b[1] ? 'var(--up)' : 'var(--dn)', x = X(i);
+    s += `<line x1="${x}" x2="${x}" y1="${Y(b[2])}" y2="${Y(b[3])}" stroke="${col}"/><rect x="${x - cw / 2}" y="${Y(Math.max(b[1], b[4]))}" width="${cw}" height="${Math.max(1, Math.abs(Y(b[1]) - Y(b[4])))}" fill="${col}"/>`; });
+  const path = k => 'M' + B.map((b, i) => `${X(i).toFixed(1)},${Y(b[k]).toFixed(1)}`).join('L');
+  s += `<path d="${path(5)}" fill="none" stroke="#e0533d" stroke-width="2"/><path d="${path(6)}" fill="none" stroke="#2f7de1" stroke-width="2"/>`;
+  marks.push({y: Y(D.px), col: 'var(--ink)', txt: `現價 ${f0(D.px)}`, now: 1});
+  marks.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < marks.length; i++) if (marks[i].y - marks[i - 1].y < 15) marks[i].y = marks[i - 1].y + 15;
+  marks.forEach(m => { s += `<text x="${W - R + 4}" y="${m.y + 4}" font-size="${W < 520 ? 10.5 : 12}" fill="${m.col}" font-weight="${m.now ? 800 : 600}">${esc(m.txt)}</text>`; });
+  s += `<text x="${L}" y="${H - 4}" font-size="11" fill="var(--mute)">${hm(new Date(B[0][0]))}</text><text x="${W - R}" y="${H - 4}" font-size="11" fill="var(--mute)" text-anchor="end">${hm(new Date(B[B.length - 1][0]))}（15 分 K）</text>`;
+  svg.innerHTML = s;
+}
+const ro = new ResizeObserver(draw); ro.observe($('fig'));
+
+const copyBtn = v => `<button type="button" class="cp" data-copy="${esc(v)}">複製</button>`;
+function ticket() {
+  document.querySelectorAll('#levs button').forEach(b => b.classList.toggle('on', +b.dataset.lev === lev));
+  if (!pick) {
+    $('tkTitle').textContent = '派網下單欄位'; $('tkSub').textContent = '目前沒有單';
+    $('rows').innerHTML = '<li><span class="k">狀態</span><span class="v">不用下單。晚點重新整理，或看下面各策略在等的價位。</span><span></span></li>';
+    $('check').textContent = ''; $('check').className = 'check'; return;
+  }
+  const p = pick, sh = p.dir === 'short', risk = Math.abs(p.entry - p.sl);
+  let qty = eq * rk / 100 / risk, note = '';
+  const capM = eq * 0.3;
+  if (qty * p.entry / lev > capM) { qty = capM * lev / p.entry; note = `保證金被限制在本金的 30%（${f0(capM)} U），所以數量比照風險算的少。`; }
+  const notional = qty * p.entry, margin = notional / lev;
+  const liq = sh ? p.entry * (1 + 1 / lev - 0.004) : p.entry * (1 - 1 / lev + 0.004), liqOk = sh ? liq > p.sl : liq < p.sl;
+  const loss = qty * risk, gain = qty * Math.abs(p.tp - p.entry);
+  $('tkTitle').textContent = `${p.counter ? '（逆勢）' : ''}${word(p.dir)}｜${p.strat}`;
+  $('tkSub').textContent = p.status === 'now' ? '現在進場' : '掛單等價格過來';
+  const r = [
+    ['去哪裡', '派網 App → 交易 → 合約 → BTCUSDT 永續（U 本位）', ''],
+    ['保證金模式', '逐倉', ''],
+    ['槓桿', `${lev}x`, ''],
+    ['方向', sh ? '開空（賣出／做空）' : '開多（買入／做多）', ''],
+    ['委託類型', p.order, ''],
+    ['價格', p.order === '市價' ? '市價（不用填）' : `<span class="num">${f1(p.entry)}</span>`, p.order === '市價' ? '' : copyBtn(p.entry.toFixed(1))],
+    ['數量', `<span class="num">${qty.toFixed(4)} BTC</span><small>約 ${f0(notional)} USDT 名目價值，用掉保證金 ${f0(margin)} USDT</small>`, copyBtn(qty.toFixed(4))],
+    ['止盈止損', '打勾，觸發依據選「最新價」，觸發後市價成交', ''],
+    ['止盈觸發價', `<span class="num tp">${f1(p.tp)}</span><small>${esc(p.tp_why)}；打到賺約 ${f0(gain)} U</small>`, copyBtn(p.tp.toFixed(1))],
+    ['止損觸發價', `<span class="num sl">${f1(p.sl)}</span><small>打到虧約 ${f0(loss)} U（本金的 ${eq ? (loss / eq * 100).toFixed(1) : 0}%）</small>`, copyBtn(p.sl.toFixed(1))],
+  ];
+  if (!sh) r.push(['不想開槓桿', `改用現貨：交易 → 現貨 → BTC/USDT → 限價買入 <span class="num">${f1(p.entry)}</span>，金額 <span class="num">${f0(Math.min(notional, eq))}</span> USDT；成交後另掛一張止損賣單，觸發價 <span class="num">${f1(p.sl)}</span>`, '']);
+  $('rows').innerHTML = r.map(([k, v, c]) => `<li><span class="k">${k}</span><span class="v">${v}</span>${c || '<span></span>'}</li>`).join('');
+  $('check').className = 'check' + (!liqOk || p.counter ? ' bad' : '');
+  $('check').innerHTML = [
+    `送出前核對：預估強平價約 <b class="num">${f0(liq)}</b>，${liqOk ? '在止損外面，OK。' : '比止損先到！把槓桿調低。'}`,
+    `盈虧比 ${p.rr.toFixed(1)}${p.rr < 1.5 ? '，低於 1.5，不划算。' : '。'}`,
+    p.counter ? '這張逆著日線大方向，照規則不做，只是讓你看。' : '', note,
+    p.status === 'plan' ? '限價單掛著之後，超過 1 小時沒成交就重新整理，看新的價位再改單。' : '',
+    p.key === 'dai' ? '戴博規則的出場看 CCI：止盈只是保護用，CCI 回到 0 就手動平倉。' : '',
+  ].filter(Boolean).join('<br>');
+}
+
+async function load() {
+  if (busy) return; busy = true;
+  $('reload').textContent = '抓取中…'; $('err').hidden = true;
+  try { D = await ENGINE.run(); $('app').hidden = false; render(); }
+  catch (e) { $('err').hidden = false; $('err').textContent = `抓不到幣安行情（${e.message}）。檢查網路後再按「重新抓」。`; }
+  finally { busy = false; $('reload').textContent = '重新抓'; }
+}
+
+$('eq').value = eq; $('rk').value = rk;
+$('levs').innerHTML = [1, 2, 3, 5].map(x => `<button type="button" data-lev="${x}">${x}x</button>`).join('');
+$('eq').addEventListener('input', e => { eq = Math.max(0, +e.target.value || 0); store.set('eq', eq); ticket(); });
+$('rk').addEventListener('input', e => { rk = Math.min(5, Math.max(0.1, +e.target.value || 1)); store.set('rk', rk); ticket(); });
+$('levs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lev = +b.dataset.lev; store.set('lev', lev); ticket(); });
+$('rows').addEventListener('click', async e => { const b = e.target.closest('.cp'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '已複製'; } catch (err) { b.textContent = b.dataset.copy; }
+  setTimeout(() => { b.textContent = '複製'; }, 1500); });
+$('cards').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return;
+  const s = D.strats[+b.dataset.s]; pick = Object.assign({strat: s.name, key: s.key}, s.ideas[+b.dataset.i]);
+  ticket(); draw();
+  const t = $('ticket'); t.scrollIntoView({behavior: 'smooth', block: 'start'}); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 900); });
+$('reload').addEventListener('click', load);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D && Date.now() - D.made > 60000) load(); });
+setInterval(() => D && header(), 30000);
+load();
+}
+</script>
+</body>
+</html>
