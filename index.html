@@ -24,6 +24,10 @@ h1{font-size:19px;margin:0;line-height:1.2}
 #macd{position:absolute;inset:0}
 #mlab{position:absolute;left:8px;top:4px;z-index:3;font-size:12px;color:var(--mut);pointer-events:none}
 .k618{color:#e65100;font-weight:700}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
+.card h4{margin:0 0 4px;font-size:15px}
+.card p{margin:4px 0}
+.why{color:var(--mut);font-size:13px;border-left:3px solid var(--acc);padding-left:8px;margin-top:6px}
 main{max-width:1240px;margin:0 auto;padding:6px 14px 40px}
 h2{font-size:17px;margin:22px 0 8px}
 h3{font-size:15px;margin:16px 0 4px}
@@ -52,6 +56,10 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
 <div id="wrap"><div id="chart"></div><canvas id="ov"></canvas></div>
 <div id="macdw"><div id="mlab">MACD 12, 26, 9（藍＝DIF、橘＝DEA、柱＝DIF−DEA）</div><div id="macd"></div></div>
 <main>
+  <h2>Dai 會怎麼看（照他說過的規則，套到現在的數字）</h2>
+  <p class="note">下面是程式把 Dai 說過的規則套到這張圖的數字，每 20 秒跟著更新；<b>不是 Dai 本人對現在盤面說的話</b>。灰色框裡是他的原話（原因）。</p>
+  <div id="dai"></div>
+
   <h2>MACD 狀態（含還沒收盤的那根）</h2>
   <div class="scroll"><table id="mtab"><thead><tr><th>週期</th><th>柱</th><th>柱子變化</th><th>DIF</th><th>DEA</th><th>DIF 跟零軸</th></tr></thead><tbody></tbody></table></div>
   <p id="mrule" class="note"></p>
@@ -415,6 +423,43 @@ function tables(){
   const wm=[...D.V.ws.map(w=>[true,w]),...D.V.ms.map(w=>[false,w])];
   document.querySelector('#wtab tbody').innerHTML=wm.length?wm.map(([isW,w])=>{const n=D.K.c.length-1;
     return `<tr><td class="${isW?'b':'r'}">${isW?'W底':'M頂'}</td><td>${isW?'兩底':'兩頂'} ${fmt(w.l1)}（${tStr(D.K.t[w.l1i])}）／${fmt(w.l2)}（${tStr(D.K.t[w.l2i])}）</td><td>頸線 ${fmt(w.neck)}</td><td>${w.st?`${isW?'已突破':'已跌破'}：目標 ${fmt(w.tgt)}，止損 ${fmt(w.stop)}`:`成形中${w.poi?'＋POI':''}：收盤${isW?'突破':'跌破'}頸線才算；剩 ${60-(n-w.l2i)} 根沒${isW?'突破':'跌破'}就刪除`}</td></tr>`}).join(''):'<tr><td>目前圖上沒有 W 底或 M 頂</td></tr>';
+  // ===== Dai 會怎麼看 =====
+  {const F3=D.F[2],F2=D.F[1],K=D.K,cl=K.c[K.c.length-1],tfN=TFS.find(x=>x[0]==tf)[1];
+   const rt=(F,q)=>F.e-q*(F.e-F.o),Q=(t,w)=>`<div class="why">${t}<br><small>${w}</small></div>`;
+   const n4=D.M4.hist.length-1,h4=D.M4.hist[n4],d4=D.M4.dif[n4],d4p=D.M4.dif[n4-1];
+   const n0=D.M.hist.length-1,h0=D.M.hist[n0],h0p=D.M.hist[n0-1],d0=D.M.dif[n0];
+   const C=[];
+   // ① 大方向
+   {const st=F2.d==1?'多頭結構':F2.d==-1?'空頭結構':'未定';
+    const longOk=h4>=0, difUp=d4>d4p;
+    let say;
+    if(!longOk)say=`4H MACD 還是<span class="r">紅柱</span>（${fmt(h4)}），開多條件<b>還沒出現</b> → Dai 會<b>先不開多，只看空單或觀望</b>。`;
+    else if(d4<0)say=`4H MACD 出現<span class="b">綠柱</span>（${fmt(h4)}），DIF ${fmt(d4)} 還在零軸下${difUp?'、正往零軸走':''} → Dai 會開始<b>考慮回調多單</b>，但 DIF 還沒上穿零軸，漲幅可能有限。`;
+    else say=`4H MACD <span class="b">綠柱</span>（${fmt(h4)}）而且 DIF ${fmt(d4)} 在零軸上 → Dai 說的「較大漲幅」條件到了，<b>偏多</b>。`;
+    C.push(`<div class="card"><h4>① 大方向：先看 4 小時</h4><p>4H 是<b class="${F2.d==1?'b':'r'}">${st}</b>。${say}</p>${Q('「等 4H MACD 出現綠柱才考慮開回調多單；黃藍線再上穿零軸才有較大漲幅」／「4 小時級別均出現綠色多方能量柱，且準備上穿零軸，適合開啟多單」','12/12、12/13 群組')}</div>`)}
+   // ② 進場位置
+   if(F3.d!=0&&F3.o!==null&&F3.e!==null){
+    const bear=F3.d==-1,a=rt(F3,0.618),b=rt(F3,0.786),lo=Math.min(a,b),hi=Math.max(a,b);
+    const zs=D.V.zones.filter(z=>z.b==!bear).map(z=>[Math.max(lo,z.bot),Math.min(hi,z.top),z]).filter(x=>x[0]<x[1]);
+    const side=bear?'空':'多',box=bear?'紅框':'綠框',against=F2.d!=0&&F2.d!=F3.d;
+    let say=`${tfN}圖是<b class="${bear?'r':'b'}">${bear?'空頭':'多頭'}結構</b>，${bear?'反彈':'回檔'}到 0.618～0.786（${fmt(lo)}～${fmt(hi)}）是找${side}單的地方；Dai 喊單常用的 <span class="k618">0.618 ＝ ${fmt(a)}</span>。`;
+    if(zs.length){const z=zs[0];const inZ=cl>=z[0]&&cl<=z[1];
+      say+=`<br>這一段跟${box} ${fmt(z[2].bot)}～${fmt(z[2].top)} 重疊在 <b>${fmt(z[0])}～${fmt(z[1])}</b> → 四個條件到齊，Dai 會<b>在這裡掛${side}單、不追價</b>${inZ?'（價格現在就在這一段裡）':`（離現價 ${fmt(Math.abs((z[0]+z[1])/2-cl))} 點）`}。`;
+      if(against)say+=`<br>注意：這是<b>逆 4H 方向</b>的單，Dai 會標「風險單，慎入」那種，倉位要小。`;
+    }else say+=`<br>這一段附近<b>沒有${box}</b> → 四個條件沒到齊，Dai 會<b>觀望</b>，不在這裡掛單。`;
+    C.push(`<div class="card"><h4>② 進場位置：四個條件要到齊</h4><p>${say}</p>${Q('「四個條件全部到齊，才會自動通知進場做多或做空；條件不符合就觀望。」四個條件＝Sweep 清掃流動性、MSS 多空訊號、Fib 斐波那契、OB Order Block（POI 框已經包含掃流動性、結構、OB，再加 Fib 就是四個）／「0.618 來了」','Dai 演講／12/10 23:32 群組')}</div>`);
+    // ③ 極端位置
+    C.push(`<div class="card"><h4>③ 極端位置：Fib 的 0</h4><p>${tfN}的 0 ＝ <b>${fmt(F3.e)}</b>（${bear?'最新低點':'最新高點'}，離現價 ${fmt(Math.abs(cl-F3.e))} 點）。Dai 最近的做法是在 0 這種盡頭先掛好${bear?'反彈多單':'回落空單'}，來了就成交，沒來就算了。價格再${bear?'破新低':'創新高'}，0 會跟著移動。</p>${Q('「最近做單要非常小心，它都是打到盡頭（斐波那契 0）幾乎是觸底，才開始反彈」／「我都在 0 這種極端位置預設好單子，它來就賺到，沒來就沒來.」','12/15 07:45、07:5x 群組')}</div>`);
+    // ④ 止損出場
+    C.push(`<div class="card"><h4>④ 錯了怎麼辦、怎麼出場</h4><p>作廢：收盤${bear?'站上':'跌破'}防守位 <b>${fmt(F3.p)}</b>，${tfN}結構就${bear?'轉多':'轉空'}，${side}單的理由不見了。止損 Dai 沒說固定放哪；ICT 通則是放在掃出來的${bear?'高':'低'}點外面（這段的 1 ＝ ${fmt(F3.o)}）。目標：先看 0（${fmt(F3.e)}），延伸 1.272～1.382 減倉。<b>一有賺就把止損拉到開倉價</b>。</p>${Q('「昨天的多單如果記得止損拉到開倉價，一點損失都沒有。扛單就很慘了。當我已經發覺不對的時候要反手開空單」','12/15 07:47 群組')}</div>`);
+   }
+   // ⑤ 本圖 MACD
+   {let say=`${tfN} MACD ${h0>=0?'<span class="b">綠柱</span>':'<span class="r">紅柱</span>'} ${fmt(h0)}（${Math.abs(h0)>Math.abs(h0p)?'變長':'縮短'}），DIF ${fmt(d0)} 在零軸${d0>=0?'上':'下'}。`;
+    if(h0>=0&&d0<0)say+=' → 短線在反彈，但 DIF 沒穿過零軸，Dai 會當作<b>反抽</b>，不是轉多。';
+    else if(h0<0&&d0>=0)say+=' → 短線在回檔，DIF 還在零軸上，偏多的回檔。';
+    else if(h0>=0)say+=' → 短線偏多。';else say+=' → 短線偏空。';
+    C.push(`<div class="card"><h4>⑤ 短線時機：本圖 MACD</h4><p>${say}</p>${Q('「4 小時 MACD 沒有穿零軸，可能會造成反抽，我再開一張空單來對沖.」','12/14 12:33 群組')}</div>`)}
+   document.getElementById('dai').innerHTML=C.join('');}
 }
 
 // ===== 按鈕 =====
