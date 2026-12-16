@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dai POI V10</title>
+<title>Dai 斐波那契＋MACD＋POI V10</title>
 <style>
 :root{--bg:#fff;--ink:#131722;--mut:#5d6270;--line:#e0e3eb;--bull:#089981;--bear:#f23645;--acc:#1565c0}
 *{box-sizing:border-box;min-width:0}
@@ -20,6 +20,10 @@ h1{font-size:19px;margin:0;line-height:1.2}
 #wrap{position:relative;height:min(68vh,640px);min-height:380px}
 #chart{position:absolute;inset:0}
 #ov{position:absolute;left:0;top:0;pointer-events:none;z-index:5}
+#macdw{position:relative;height:180px;border-top:1px solid var(--line)}
+#macd{position:absolute;inset:0}
+#mlab{position:absolute;left:8px;top:4px;z-index:3;font-size:12px;color:var(--mut);pointer-events:none}
+.k618{color:#e65100;font-weight:700}
 main{max-width:1240px;margin:0 auto;padding:6px 14px 40px}
 h2{font-size:17px;margin:22px 0 8px}
 h3{font-size:15px;margin:16px 0 4px}
@@ -39,14 +43,23 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
 </head>
 <body>
 <header>
-  <h1>Dai POI V10</h1>
+  <h1>Dai 斐波那契＋MACD＋POI V10</h1>
   <span id="px">—</span>
   <span id="st">載入中…</span>
 </header>
 <div class="bar" id="tfs"></div>
 <div class="bar" id="lys"></div>
 <div id="wrap"><div id="chart"></div><canvas id="ov"></canvas></div>
+<div id="macdw"><div id="mlab">MACD 12, 26, 9（藍＝DIF、橘＝DEA、柱＝DIF−DEA）</div><div id="macd"></div></div>
 <main>
+  <h2>MACD 狀態（含還沒收盤的那根）</h2>
+  <div class="scroll"><table id="mtab"><thead><tr><th>週期</th><th>柱</th><th>柱子變化</th><th>DIF</th><th>DEA</th><th>DIF 跟零軸</th></tr></thead><tbody></tbody></table></div>
+  <p id="mrule" class="note"></p>
+
+  <h2>斐波那契狀態表</h2>
+  <div class="scroll"><table id="ftab"><thead><tr><th>級別</th><th>方向</th><th>波段 起點→極值</th><th class="k618">0.618</th><th>回撤 0.382～0.786</th><th>防守位</th><th>擴展 1.272～1.382｜2.0</th></tr></thead><tbody></tbody></table></div>
+  <p id="conf" class="note"></p>
+
   <h2>POI V10：現價上下的區域與價位</h2>
   <div class="grid">
     <div><h3>POI 區域（上下各最近 3 個）</h3><table id="ptab"><tbody></tbody></table></div>
@@ -56,12 +69,29 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
   <table id="wtab"><tbody></tbody></table>
 
   <h2>Dai的指示和說明</h2>
-  <h3>Dai說過的話</h3>
+  <h3>Dai 說過的話</h3>
   <blockquote>「加贈改版 POI 區域，包括支撐位、阻力位、W 底、M 頂」<small>12/15，給 POI V10 檔案時的原話</small></blockquote>
+  <blockquote>「上圖的斐波那契是我最近的改良版…裝在 Trading View 上非常管用，我都在 0 這種極端位置預設好單子，它來就賺到，沒來就沒來.」<small>12/15 群組</small></blockquote>
+  <blockquote>「最近做單要非常小心，它都是打到盡頭（斐波那契 0）幾乎是觸底，才開始反彈…」<small>12/15 07:45 群組</small></blockquote>
+  <blockquote>「斐波那契 4 小時和 15 分鐘級別都畫完了，重疊區也找到了.」<small>12/14 09:13 群組（喊多 47,150–47,200 時）</small></blockquote>
+  <blockquote>「0.618 來了」<small>12/10 23:32 群組（47,190 開多時）</small></blockquote>
+  <blockquote>「BTC, ETH 4 小時 MACD 4 小時級別均出現綠色多方能量柱，且準被上穿零軸，適合開啟多單。」<small>12/13 10:14 群組</small></blockquote>
+  <blockquote>「4 小時 MACD 沒有穿零軸，可能會造成反抽，我再開一張空單來對沖.」<small>12/14 12:33 群組</small></blockquote>
   <blockquote>「等 4H MACD 出現綠柱才考慮開回調多單；黃藍線再上穿零軸才有較大漲幅」<small>12/12 群組</small></blockquote>
   <blockquote>「昨天的多單如果記得止損拉到開倉價，一點損失都沒有。扛單就很慘了。」<small>12/15 07:47 群組</small></blockquote>
 
   <div class="grid">
+  <div>
+  <h3>斐波那契 V4 的規則（原碼開頭的說明，照抄）</h3>
+  <ol>
+    <li>每個級別先用「結構」判斷多空：收盤突破前高＝轉多／延續多；收盤跌破防守低點＝轉空。</li>
+    <li>多頭：起點（低）→ 極值（高）拉回撤 0.382～0.786；空頭：起點（高）→ 極值（低）。</li>
+    <li>擴展目標以「前高／前低（已確認擺動點）」為基準：1.272～1.382 減倉、1.618／2.0 終極目標。</li>
+    <li>反向段：多頭回調那一段（高→低）的擴展 1.272～1.382，＋正向段 0.382～0.618 的重合區＝最佳買區（空頭反之＝最佳賣區）。</li>
+    <li>防守位：多頭＝最近一個墊高的低點（跌破轉空）；空頭＝最近一個降低的高點。</li>
+  </ol>
+  <p class="note">原碼預設：外部＝1D、中期＝4H（波段起點都用「趨勢起點」），進場＝圖表週期（「最近一段」），擺動點左右各 5 根。買／賣區依「中期」定方向（順大逆小）。級別比圖表週期小就不畫。圖上「1」是起點、「0」是極值。</p>
+  </div>
   <div>
   <h3>POI V10 的規則（原碼註解）</h3>
   <ol>
@@ -78,7 +108,7 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
   <h3>這一頁是怎麼算的</h3>
   <ul class="note">
     <li>K 線向幣安 BTCUSDT 永續合約抓（連不上就改抓現貨），每 20 秒重算一次，含還沒收盤的那根，跟 TradingView 即時畫面一樣。</li>
-    <li>計算照 POI V10 原碼逐行移植，參數都用原碼預設值，沒有加任何其他判斷，也不給買賣建議。</li>
+    <li>斐波那契、POI 照兩份原碼逐行移植，參數都用原碼預設值；MACD 用一般預設 12, 26, 9（Dai 沒講參數），沒有加任何其他判斷，也不給買賣建議。</li>
     <li>可能和 TradingView 差一點的地方：TradingView 的 K 線根數、資料源（你的圖如果是派網或 OKX，價格會差幾點）。</li>
     <li>時間是台灣時間。</li>
   </ul>
@@ -93,6 +123,73 @@ const piv=(a,i,n,hi)=>{const c=i-n;if(c-n<0)return null;
 const atrArr=K=>{const n=K.c.length,o=new Array(n).fill(null);let a=null,s=0;
   for(let i=0;i<n;i++){const tr=i?Math.max(K.h[i]-K.l[i],Math.abs(K.h[i]-K.c[i-1]),Math.abs(K.l[i]-K.c[i-1])):K.h[i]-K.l[i];
     if(i<14){s+=tr;if(i==13)a=s/14}else a=(a*13+tr)/14;o[i]=a}return o};
+
+// MACD（12, 26, 9；EMA 前幾根用 SMA 起算）
+const emaA=(a,n)=>{const o=new Array(a.length).fill(null),k=2/(n+1);let e=null,s=0;
+  for(let i=0;i<a.length;i++){if(i<n-1){s+=a[i];continue}if(i==n-1){s+=a[i];e=s/n}else e=a[i]*k+e*(1-k);o[i]=e}return o};
+function macd(C,f=12,sl=26,g=9){const ef=emaA(C,f),es=emaA(C,sl),dif=C.map((_,i)=>ef[i]==null||es[i]==null?null:ef[i]-es[i]);
+  const st=dif.findIndex(x=>x!=null),dd=emaA(dif.slice(st),g),dea=dif.map((_,i)=>i<st?null:dd[i-st]);
+  return {dif,dea,hist:dif.map((x,i)=>x==null||dea[i]==null?null:x-dea[i])}}
+
+// 斐波那契 V4：f_fib(len, recent)
+function fib(K,ln,recent){
+  const {t,h:H,l:L,c:C}=K,n=C.length;
+  let sH=null,sHT=null,sL=null,sLT=null,loSH=null,loSHT=null,hiSL=null,hiSLT=null;
+  let d=0,org=null,orgT=null,ext=null,extT=null,cnt=null,cntT=null,anc=null,ancT=null,opp=null,oppT=null,prot=null,protT=null;
+  for(let i=0;i<n;i++){
+    const hi=H[i],lo=L[i],cl=C[i],tm=t[i];
+    const ph=i>=2*ln?piv(H,i,ln,true):null, pl=i>=2*ln?piv(L,i,ln,false):null;
+    let lowN=Infinity,lowNT=null,highN=-Infinity,highNT=null;
+    for(let j=Math.max(0,i-ln+1);j<=i;j++){if(L[j]<=lowN){lowN=L[j];lowNT=t[j]}if(H[j]>=highN){highN=H[j];highNT=t[j]}}
+    let nd=d;
+    if(d==0){if(sH!==null&&cl>sH)nd=1;else if(sL!==null&&cl<sL)nd=-1}
+    else if(d==1&&prot!==null&&cl<prot)nd=-1;
+    else if(d==-1&&prot!==null&&cl>prot)nd=1;
+    if(nd!=d){
+      if(nd==1){
+        if(d==-1&&ext!==null){org=Math.min(ext,lo);orgT=ext<=lo?extT:tm}
+        else{org=loSH!==null?loSH:lo;orgT=loSH!==null?loSHT:tm}
+        ext=hi;extT=tm}
+      else{
+        if(d==1&&ext!==null){org=Math.max(ext,hi);orgT=ext>=hi?extT:tm}
+        else{org=hiSL!==null?hiSL:hi;orgT=hiSL!==null?hiSLT:tm}
+        ext=lo;extT=tm}
+      cnt=cntT=anc=ancT=opp=oppT=null;d=nd;
+    }else if(d==1){
+      if(hi>ext){ext=hi;extT=tm;cnt=cntT=null}else if(cnt===null||lo<cnt){cnt=lo;cntT=tm}
+      if(anc!==null&&(opp===null||lo<opp)){opp=lo;oppT=tm}
+    }else if(d==-1){
+      if(lo<ext){ext=lo;extT=tm;cnt=cntT=null}else if(cnt===null||hi>cnt){cnt=hi;cntT=tm}
+      if(anc!==null&&(opp===null||hi>opp)){opp=hi;oppT=tm}
+    }
+    if(ph!==null){const phT=t[i-ln];
+      if(d==1&&phT>orgT&&(anc===null||ph>anc)){
+        if(recent&&anc!==null&&opp!==null&&oppT<phT&&opp>org){org=opp;orgT=oppT}
+        anc=ph;ancT=phT;opp=lowN;oppT=lowNT}
+      sH=ph;sHT=phT;loSH=lowN;loSHT=lowNT;
+    }else if(loSH===null||lo<loSH){loSH=lo;loSHT=tm}
+    if(pl!==null){const plT=t[i-ln];
+      if(d==-1&&plT>orgT&&(anc===null||pl<anc)){
+        if(recent&&anc!==null&&opp!==null&&oppT<plT&&opp<org){org=opp;orgT=oppT}
+        anc=pl;ancT=plT;opp=highN;oppT=highNT}
+      sL=pl;sLT=plT;hiSL=highN;hiSLT=highNT;
+    }else if(hiSL===null||hi>hiSL){hiSL=hi;hiSLT=tm}
+    if(d==1){const u=sL!==null&&sLT>orgT&&sL>org;prot=u?sL:org;protT=u?sLT:orgT}
+    else if(d==-1){const u=sH!==null&&sHT>orgT&&sH<org;prot=u?sH:org;protT=u?sHT:orgT}
+  }
+  return {d,o:org,oT:orgT,e:ext,eT:extT,c:cnt,cT:cntT,a:anc,aT:ancT,p:prot,pT:protT};
+}
+function fibZones(F1,F2,F3,ok1,ok2,ok3){
+  const gz=r=>{if(!r||r.d==0||r.o===null||r.e===null||r.e==r.o)return [null,null];const R=r.e-r.o;return [r.e-0.618*R,r.e-0.382*R]};
+  const dT=F2.d;let czA=null,czB=null,czT=null;
+  if(ok3&&dT!=0){
+    if(F3.d==dT){if(F3.c!==null&&F3.e!==null&&F3.cT>F3.eT&&F3.c!=F3.e){const Rc=F3.e-F3.c;czA=F3.c-0.272*Rc;czB=F3.c-0.382*Rc;czT=F3.cT}}
+    else if(F3.d==-dT&&F3.o!==null&&F3.e!==null){czA=F3.e+0.272*(F3.e-F3.o);czB=F3.e+0.382*(F3.e-F3.o);czT=F3.eT}
+  }
+  const ov=(g,ok)=>{if(!ok||g[0]===null||czA===null)return null;const lo=Math.max(Math.min(...g),Math.min(czA,czB)),hi=Math.min(Math.max(...g),Math.max(czA,czB));return lo<hi?[lo,hi]:null};
+  return {dT,cz:czA===null?null:[Math.min(czA,czB),Math.max(czA,czB)],czT,
+    ov:[ov(gz(F3),F3.d==dT),ov(gz(F2),F2.d==dT&&ok2),ov(gz(F1),F1.d==dT&&ok1)]};
+}
 
 // POI V10：POI＋SNR＋W底／M頂（同一個逐根迴圈）
 function v10(K){
@@ -180,8 +277,8 @@ function htfLv(K,ln){const {t,h:H,l:L}=K;let hv=null,lw=null;
 // ===== 資料 =====
 const TFS=[['15m','15 分',900],['30m','30 分',1800],['1h','1 小時',3600],['4h','4 小時',14400],['1d','日線',86400]];
 const SRC=[['https://fapi.binance.com/fapi/v1/klines','幣安永續',1500],['https://api.binance.com/api/v3/klines','幣安現貨',1000],['https://data-api.binance.vision/api/v3/klines','幣安現貨',1000]];
-let srcI=0,tf=(()=>{try{return localStorage.getItem('dfp-tf')||'15m'}catch(e){return '15m'}})();
-const LY={poi:['POI 區域',true],snr:['支撐阻力',true],htf:['大級別 4H/1D',true],wm:['W底／M頂',true]};
+let srcI=0,tf=(()=>{try{return localStorage.getItem('dfp-tf2')||'1h'}catch(e){return '1h'}})();
+const LY={fib1:['外部 1D',true],fib2:['中期 4H',true],fib3:['進場（本週期）',true],conf:['★買賣區',true],poi:['POI 區域',true],snr:['支撐阻力',true],htf:['大級別 4H/1D',true],wm:['W底／M頂',true]};
 try{const s=JSON.parse(localStorage.getItem('dfp-ly')||'{}');for(const k in s)if(LY[k])LY[k][1]=s[k]}catch(e){}
 async function kl(sym,iv){
   for(let a=0;a<SRC.length;a++){const [u,nm,lim]=SRC[(srcI+a)%SRC.length];
@@ -194,6 +291,13 @@ const wrap=document.getElementById('wrap'),cv=document.getElementById('ov'),cx=c
 const chart=LightweightCharts.createChart(document.getElementById('chart'),{layout:{background:{color:'#fff'},textColor:'#131722'},
   grid:{vertLines:{color:'#f0f3fa'},horzLines:{color:'#f0f3fa'}},rightPriceScale:{borderColor:'#e0e3eb'},
   timeScale:{borderColor:'#e0e3eb',timeVisible:true,rightOffset:45},crosshair:{mode:0},autoSize:true});
+const mch=LightweightCharts.createChart(document.getElementById('macd'),{layout:{background:{color:'#fff'},textColor:'#131722'},
+  grid:{vertLines:{color:'#f0f3fa'},horzLines:{color:'#f0f3fa'}},rightPriceScale:{borderColor:'#e0e3eb',minimumWidth:80},
+  timeScale:{borderColor:'#e0e3eb',timeVisible:true,rightOffset:45},crosshair:{mode:0},autoSize:true});
+chart.priceScale('right').applyOptions({minimumWidth:80});
+const mH=mch.addHistogramSeries({priceLineVisible:false,lastValueVisible:false}),mDif=mch.addLineSeries({color:'#2962ff',lineWidth:1,priceLineVisible:false}),mDea=mch.addLineSeries({color:'#ff6d00',lineWidth:1,priceLineVisible:false});
+let syncing=false;const sync=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(syncing||!r)return;syncing=true;b.timeScale().setVisibleLogicalRange(r);syncing=false});
+sync(chart,mch);sync(mch,chart);
 const ser=chart.addCandlestickSeries({upColor:'#089981',downColor:'#f23645',borderVisible:false,wickUpColor:'#089981',wickDownColor:'#f23645'});
 let D=null,first=true;
 const TZ=8*3600,fmt=v=>v==null?'—':v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -206,11 +310,17 @@ async function load(){
     const sec=TFS.find(x=>x[0]==tf)[2];
     const [K,K4,KD]=await Promise.all([kl('BTCUSDT',tf),tf=='4h'?null:kl('BTCUSDT','4h'),tf=='1d'?null:kl('BTCUSDT','1d')]);
     const k4=tf=='4h'?K:K4,kd=tf=='1d'?K:KD;
-    const V=v10(K);
+    const ok1=86400>=sec,ok2=14400>=sec,ok3=true;
+    const F1=fib(kd,5,false),F2=fib(k4,5,false),F3=fib(K,5,true);
+    const Z=fibZones(F1,F2,F3,ok1,ok2,ok3);
+    const V=v10(K),M=macd(K.c),M4=macd(k4.c);
     const H4=htfLv(k4,5),HD=htfLv(kd,5);
-    const n=K.c.length;
-    D={K,sec,V,H4:14400>sec?H4:null,HD:86400>sec?HD:null};
+    const n=K.c.length;let hi=-Infinity,lo=Infinity;for(let i=Math.max(0,n-150);i<n;i++){hi=Math.max(hi,K.h[i]);lo=Math.min(lo,K.l[i])}
+    D={K,k4,sec,F:[F1,F2,F3],ok:[ok1,ok2,ok3],Z,V,M,M4,H4:14400>sec?H4:null,HD:86400>sec?HD:null,gap:(hi-lo)*0.025};
     ser.setData(K.t.map((x,i)=>({time:x/1000+TZ,open:K.o[i],high:K.h[i],low:K.l[i],close:K.c[i]})));
+    const tt=K.t.map(x=>x/1000+TZ);
+    mH.setData(M.hist.map((v,i)=>v==null?{time:tt[i]}:{time:tt[i],value:v,color:v>=0?(i&&M.hist[i-1]!=null&&v<M.hist[i-1]?'#a5d6a7':'#26a69a'):(i&&M.hist[i-1]!=null&&v>M.hist[i-1]?'#ffcdd2':'#ef5350')}));
+    mDif.setData(M.dif.map((v,i)=>v==null?{time:tt[i]}:{time:tt[i],value:v}));mDea.setData(M.dea.map((v,i)=>v==null?{time:tt[i]}:{time:tt[i],value:v}));
     if(first){chart.timeScale().setVisibleLogicalRange({from:n-160,to:n+45});first=false}
     document.getElementById('px').textContent=fmt(K.c[n-1]);
     st.textContent=`${K.nm} BTCUSDT・${TFS.find(x=>x[0]==tf)[1]}・更新 ${tStr(Date.now())}`;
@@ -234,6 +344,28 @@ function draw(){
   const text=(x,y,s,col,align='left',bg)=>{if(x==null||y==null)return;const lines=String(s).split('\n');cx.textAlign=align;cx.textBaseline='middle';
     if(bg){const tw=Math.max(...lines.map(l=>cx.measureText(l).width));const bx=align=='left'?x:align=='right'?x-tw:x-tw/2;cx.fillStyle=bg;cx.fillRect(bx-3,y-8,tw+6,lines.length*13+3)}
     cx.fillStyle=col;lines.forEach((l,k)=>cx.fillText(l,x,y+k*13))};
+  // 斐波那契 V4
+  const cols=['#7b1fa2','#1565c0','#787b86'],names=['外部 ','中期 ',''],keys=['fib1','fib2','fib3'],x2=xOfIdx(last+15);
+  D.F.forEach((r,lvI)=>{
+    if(!D.ok[lvI]||!LY[keys[lvI]][1]||r.d==0||r.o===null||r.e===null||r.e==r.o)return;
+    const col=cols[lvI],nm=names[lvI],R=r.e-r.o,lbs=[],xo=xOfIdx(idxOfT(r.oT));
+    const hl=(xi,p,tx,c=col,wd=1)=>{const x=xOfIdx(idxOfT(xi));line(x,Y(p),x2,Y(p),c,wd);lbs.push({p,x,t:`${tx} (${fmt(p)})`})};
+    const protAtOrg=r.p!==null&&r.p==r.o;
+    hl(r.oT,r.o,nm+'1'+(protAtOrg?' 防守位':''));hl(r.oT,r.e,nm+'0');
+    for(const q of [0.382,0.5,0.618,0.786])hl(r.oT,r.e-q*R,nm+q,q==0.618?'#e65100':col,q==0.618?2:1);
+    const bEnd=r.a===null?r.e:r.a,bT=r.a===null?r.eT:r.aT,Re=bEnd-r.o;
+    for(const q of [1.272,1.382,1.618,2.0])hl(bT,bEnd+(q-1)*Re,nm+q);
+    if(lvI==2&&r.c!==null&&r.cT>r.eT&&r.c!=r.e){const Rc=r.e-r.c;for(const q of [1.272,1.382])hl(r.eT,r.c-(q-1)*Rc,nm+'反向'+q)}
+    if(r.p!==null&&!protAtOrg)hl(r.pT,r.p,nm+'防守位','#000');
+    if(lvI==2&&LY.conf[1]){const xc=xOfIdx(idxOfT(D.Z.czT));
+      D.Z.ov.forEach(o=>{if(!o)return;const bull=D.Z.dT==1,c=bull?'8,153,129':'242,54,69';
+        cx.fillStyle=`rgba(${c},.18)`;cx.strokeStyle=`rgba(${c},.6)`;const y1=Y(o[1]),y2=Y(o[0]);if(xc==null||y1==null||y2==null)return;
+        cx.fillRect(xc,y1,x2-xc,y2-y1);cx.strokeRect(xc,y1,x2-xc,y2-y1);lbs.push({p:o[1],x:xc,t:`${bull?'★最佳買區':'★最佳賣區'} (${fmt(o[0])}～${fmt(o[1])})`})})}
+    lbs.sort((a,b)=>b.p-a.p);let g=null;const out=[];
+    for(const l of lbs){if(g&&g.p-l.p<D.gap){if(!g.t.includes(l.t))g.t+='｜'+l.t;g.x=Math.min(g.x,l.x)}else{g&&out.push(g);g={...l}}}g&&out.push(g);
+    for(const l of out){const y=Y(l.p);if(y==null)continue;const tw=cx.measureText(l.t).width;const x=Math.max(l.x??0,0);
+      if(x-tw-4<0)text(Math.max(x,2)+2,y-7,l.t,'#000','left');else text(x-3,y,l.t,'#000','right')}
+  });
   // POI 區域
   const xe=xOfIdx(last+20);
   if(LY.poi[1])for(const z of D.V.zones){const x1=xOfIdx(z.left),y1=Y(z.top),y2=Y(z.bot);if(x1==null||y1==null||y2==null)continue;
@@ -262,6 +394,18 @@ function draw(){
 }
 
 function tables(){
+  const tfName=['1D','4H',TFS.find(x=>x[0]==tf)[1]];
+  const mrow=(nm,M)=>{const n=M.hist.length-1,h=M.hist[n],hp=M.hist[n-1],d=M.dif[n],e=M.dea[n];let k=0;while(n-k>=0&&M.hist[n-k]!=null&&(M.hist[n-k]>=0)==(h>=0))k++;
+    return `<tr><td>${nm}</td><td class="${h>=0?'b':'r'}">${h>=0?'綠柱':'紅柱'} ${fmt(h)}（連 ${k} 根）</td><td>${Math.abs(h)>Math.abs(hp)?'變長':'縮短'}（前一根 ${fmt(hp)}）</td><td>${fmt(d)}</td><td>${fmt(e)}</td><td class="${d>=0?'b':'r'}">${d>=0?'零軸上':'零軸下'}</td></tr>`};
+  document.querySelector('#mtab tbody').innerHTML=mrow(TFS.find(x=>x[0]==tf)[1]+'（本圖）',D.M)+(tf=='4h'?'':mrow('4 小時',D.M4));
+  {const n=D.M4.hist.length-1,h=D.M4.hist[n],d=D.M4.dif[n];
+   document.getElementById('mrule').innerHTML=`<b>對照 Dai 的開多條件</b>（12/12、12/13 原話：4H 出現綠柱＋DIF 準備上穿零軸）→ 現在 4H：<span class="${h>=0?'b':'r'}">${h>=0?'綠柱':'紅柱'}</span>、DIF ${fmt(d)}（<span class="${d>=0?'b':'r'}">${d>=0?'零軸上':'零軸下'}</span>）。只列數字，不替他下結論。`}
+  document.querySelector('#ftab tbody').innerHTML=D.F.map((r,k)=>{const nm=['外部','中期','進場'][k];
+    if(!D.ok[k])return `<tr><td>${nm}（${tfName[k]}）</td><td colspan="6">時區小於圖表，不畫</td></tr>`;
+    const R=r.e-r.o,b=r.a===null?r.e:r.a,Re=b-r.o;
+    return `<tr><td>${nm}（${tfName[k]}）</td><td class="${r.d==1?'b':r.d==-1?'r':''}">${r.d==1?'多頭結構':r.d==-1?'空頭結構':'未定'}</td><td>${fmt(r.o)} → ${fmt(r.e)}</td><td class="k618">${fmt(r.e-0.618*R)}</td><td>${fmt(r.e-0.382*R)}～${fmt(r.e-0.786*R)}</td><td>${fmt(r.p)}</td><td>${fmt(b+0.272*Re)}～${fmt(b+0.382*Re)}｜2.0：${fmt(b+Re)}</td></tr>`}).join('');
+  const zl=['進場黃金區','中期黃金區','外部黃金區'],Z=D.Z,box=Z.ov.map((o,k)=>o?`${zl[k]}×逆勢段擴展 ${fmt(o[0])}～${fmt(o[1])}`:null).filter(Boolean);
+  document.getElementById('conf').innerHTML=`<b>${Z.dT==1?'★最佳買區':Z.dT==-1?'★最佳賣區':'★買賣區'}</b>（依中期方向）：${box.length?esc(box.join('；')):'目前沒有重合區'}${Z.cz?`。逆勢段擴展區 ${fmt(Z.cz[0])}～${fmt(Z.cz[1])}`:''}`;
   const cl=D.K.c[D.K.c.length-1];
   document.querySelector('#ptab tbody').innerHTML=D.V.zones.length?D.V.zones.slice().sort((a,b)=>b.top-a.top).map(z=>`<tr><td class="${z.b?'b':'r'}">${z.b?'多方（綠）':'空方（紅）'}</td><td>${fmt(z.bot)}～${fmt(z.top)}</td><td class="note">${tStr(D.K.t[z.left])}</td></tr>`).join(''):'<tr><td>目前沒有</td></tr>';
   const rows=[...D.V.res.map((l,k)=>['r',`阻力 R${k+1}`,l]),...D.V.sup.map((l,k)=>['b',`支撐 S${k+1}`,l])];
@@ -277,7 +421,7 @@ function tables(){
 const tfs=document.getElementById('tfs'),lys=document.getElementById('lys');
 tfs.innerHTML='<span class="note">週期</span>'+TFS.map(([k,nm])=>`<button data-tf="${k}" class="${k==tf?'on':''}">${nm}</button>`).join('');
 lys.innerHTML='<span class="note">顯示</span>'+Object.entries(LY).map(([k,[nm,on]])=>`<label><input type="checkbox" data-ly="${k}" ${on?'checked':''}>${nm}</label>`).join('');
-tfs.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;try{localStorage.setItem('dfp-tf',tf)}catch(_){}
+tfs.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;try{localStorage.setItem('dfp-tf2',tf)}catch(_){}
   tfs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));first=true;D=null;load()});
 lys.addEventListener('change',e=>{const k=e.target.dataset.ly;if(!k)return;LY[k][1]=e.target.checked;
   try{const s={};for(const x in LY)s[x]=LY[x][1];localStorage.setItem('dfp-ly',JSON.stringify(s))}catch(_){}});
