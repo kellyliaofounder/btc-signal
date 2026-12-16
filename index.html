@@ -24,6 +24,10 @@ h1{font-size:19px;margin:0;line-height:1.2}
 #macd{position:absolute;inset:0}
 #mlab{position:absolute;left:8px;top:4px;z-index:3;font-size:12px;color:var(--mut);pointer-events:none}
 .k618{color:#e65100;font-weight:700}
+#tri{padding:8px 14px;border-bottom:1px solid var(--line)}
+#tri .hit{color:#d50000;font-weight:800;font-size:22px;line-height:1.35;margin:4px 0}
+#tri .hit small{display:block;font-size:14px;font-weight:600}
+#tri .none{color:var(--mut);font-size:13px}
 .card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
 .card h4{margin:0 0 4px;font-size:15px}
 .card p{margin:4px 0}
@@ -53,6 +57,7 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
 </header>
 <div class="bar" id="tfs"></div>
 <div class="bar" id="lys"></div>
+<div id="tri"></div>
 <div id="wrap"><div id="chart"></div><canvas id="ov"></canvas></div>
 <div id="macdw"><div id="mlab">MACD 12, 26, 9（藍＝DIF、橘＝DEA、柱＝DIF−DEA）</div><div id="macd"></div></div>
 <main>
@@ -112,6 +117,13 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
   <p class="note"><b>支撐／阻力</b>：左右各 10 根的真實擺動點，價位取轉折那根 K 的實體。收盤突破後角色互換：RBS＝阻力轉支撐、SBR＝支撐轉阻力；來回被穿越兩次刪除。Fresh＝還沒被回踩，Unfresh×N＝被測試 N 次。<b>大級別</b>：4H、日線最近一個已確認擺動高低點（左右 5 根）。<br><b>W 底／M 頂</b>：兩個擺動點（左右 5 根）相差 ≤1 ATR、間隔 8～80 根，頸線離兩底（頂）≥1.5 ATR。右底確認＝成形；收盤突破（跌破）頸線＝突破（跌破），目標＝頸線＋（頸線－兩底較低者）；止損＝兩底較低者（M 頂對稱）。收破兩底、或右底後 60 根沒突破就刪除。</p>
   </div>
   </div>
+
+  <h3>「三重驗證」是怎麼判斷的（我定的，Dai 沒有定義過）</h3>
+  <ol class="note">
+    <li>第一、二重：該週期 Fib 0.618～0.786 跟同方向的 POI 框重疊（就是 Dai 說的四個條件到齊：POI 已含掃流動性、結構、OB，再加 Fib）。</li>
+    <li>第三重：重疊區裡再出現至少一個：別週期的 0.618（4H、日線）、支撐阻力線、大級別 4H／1D 線、★最佳買賣區。</li>
+    <li>15 分、1 小時、4 小時三個週期一起算，不管你現在看哪個週期。有就在圖上方用紅色大字列出；價格進到區間裡，或離區間不到 1 根 K 的平均波幅（ATR），前面會加 ⚠。</li>
+  </ol>
 
   <h3>這一頁是怎麼算的</h3>
   <ul class="note">
@@ -316,15 +328,16 @@ async function load(){
   const st=document.getElementById('st');
   try{
     const sec=TFS.find(x=>x[0]==tf)[2];
-    const [K,K4,KD]=await Promise.all([kl('BTCUSDT',tf),tf=='4h'?null:kl('BTCUSDT','4h'),tf=='1d'?null:kl('BTCUSDT','1d')]);
-    const k4=tf=='4h'?K:K4,kd=tf=='1d'?K:KD;
+    const need=[...new Set([tf,'15m','1h','4h','1d'])],got=await Promise.all(need.map(iv=>kl('BTCUSDT',iv))),KS={};need.forEach((iv,i)=>KS[iv]=got[i]);
+    const K=KS[tf],k4=KS['4h'],kd=KS['1d'];
     const ok1=86400>=sec,ok2=14400>=sec,ok3=true;
     const F1=fib(kd,5,false),F2=fib(k4,5,false),F3=fib(K,5,true);
     const Z=fibZones(F1,F2,F3,ok1,ok2,ok3);
     const V=v10(K),M=macd(K.c),M4=macd(k4.c);
     const H4=htfLv(k4,5),HD=htfLv(kd,5);
     const n=K.c.length;let hi=-Infinity,lo=Infinity;for(let i=Math.max(0,n-150);i<n;i++){hi=Math.max(hi,K.h[i]);lo=Math.min(lo,K.l[i])}
-    D={K,k4,sec,F:[F1,F2,F3],ok:[ok1,ok2,ok3],Z,V,M,M4,H4:14400>sec?H4:null,HD:86400>sec?HD:null,gap:(hi-lo)*0.025};
+    const TRI=['15m','1h','4h'].map(iv=>triple(iv,KS[iv],F1,F2,htfLv(k4,5),HD)).filter(Boolean);
+    D={K,k4,TRI,sec,F:[F1,F2,F3],ok:[ok1,ok2,ok3],Z,V,M,M4,H4:14400>sec?H4:null,HD:86400>sec?HD:null,gap:(hi-lo)*0.025};
     ser.setData(K.t.map((x,i)=>({time:x/1000+TZ,open:K.o[i],high:K.h[i],low:K.l[i],close:K.c[i]})));
     const tt=K.t.map(x=>x/1000+TZ);
     mH.setData(M.hist.map((v,i)=>v==null?{time:tt[i]}:{time:tt[i],value:v,color:v>=0?(i&&M.hist[i-1]!=null&&v<M.hist[i-1]?'#a5d6a7':'#26a69a'):(i&&M.hist[i-1]!=null&&v>M.hist[i-1]?'#ffcdd2':'#ef5350')}));
@@ -332,7 +345,7 @@ async function load(){
     if(first){chart.timeScale().setVisibleLogicalRange({from:n-160,to:n+45});first=false}
     document.getElementById('px').textContent=fmt(K.c[n-1]);
     st.textContent=`${K.nm} BTCUSDT・${TFS.find(x=>x[0]==tf)[1]}・更新 ${tStr(Date.now())}`;
-    tables();
+    tables();triBar();
   }catch(e){st.textContent='資料更新失敗，稍後自動重試：'+e.message}
 }
 
@@ -400,6 +413,30 @@ function draw(){
       text(X(w.bi),Y(w.neck)+(isW?-34:14),`${isW?'W底 突破':'M頂 跌破'} ${fmt(w.bc)}\n目標 ${fmt(w.tgt)}\n止損 ${fmt(w.stop)}`,'#000','center',isW?'rgba(76,175,80,.15)':'rgba(244,67,54,.15)')}}
   cx.restore();requestAnimationFrame(draw);
 }
+
+// ===== 三重驗證（我的定義，Dai 沒定義過）=====
+// 底：本週期 Fib 0.618～0.786 與同方向 POI 框重疊（＝Dai 四條件）；再加至少 1 個：別週期的 0.618、支撐阻力線、大級別 4H/1D 線、★買賣區 落在重疊區裡
+function triple(iv,K,F1,F2,H4,HD){
+  const sec={'15m':900,'1h':3600,'4h':14400}[iv],nm={'15m':'15 分','1h':'1 小時','4h':'4 小時'}[iv];
+  const F3=fib(K,5,true);if(F3.d==0||F3.o===null||F3.e===null)return null;
+  const V=v10(K),bear=F3.d==-1,a=F3.e-0.618*(F3.e-F3.o),b=F3.e-0.786*(F3.e-F3.o),lo=Math.min(a,b),hi=Math.max(a,b);
+  const Z=fibZones(F1,F2,F3,true,14400>=sec,true),cl=K.c[K.c.length-1],tol=(V.atr||0)*0.1;
+  let best=null;
+  for(const z of V.zones){if(z.b==bear)continue;const L=Math.max(lo,z.bot),H=Math.min(hi,z.top);if(L>=H)continue;
+    const inR=p=>p!=null&&p>=L-tol&&p<=H+tol,ex=[];
+    if(iv!='4h'){const p=F2.e-0.618*(F2.e-F2.o);if(F2.d!=0&&inR(p))ex.push(`4H 0.618 ${fmt(p)}`)}
+    {const p=F1.e-0.618*(F1.e-F1.o);if(F1.d!=0&&inR(p))ex.push(`日線 0.618 ${fmt(p)}`)}
+    for(const l of (bear?V.res:V.sup))if(inR(l.px))ex.push(`${bear?'阻力':'支撐'} ${fmt(l.px)}`);
+    for(const [hn,HH,ok] of [['4H',H4,14400>sec],['1D',HD,true]])if(ok&&HH)for(const v of [HH.hv,HH.lw])if(v&&inR(v.px))ex.push(`${hn} 大級別 ${fmt(v.px)}`);
+    for(const o of Z.ov)if(o&&o[0]<=H&&o[1]>=L){ex.push(`★${bear?'最佳賣區':'最佳買區'}`);break}
+    const dist=cl>=L&&cl<=H?0:Math.min(Math.abs(cl-L),Math.abs(cl-H));
+    const c={nm,bear,L,H,box:z,ex:[...new Set(ex)],dist,near:dist<=(V.atr||0),atr:V.atr};
+    if(!best||c.ex.length>best.ex.length||(c.ex.length==best.ex.length&&c.dist<best.dist))best=c}
+  return best&&best.ex.length>=1?best:null}
+function triBar(){const el=document.getElementById('tri');
+  if(!D.TRI.length){el.innerHTML='<div class="none">三重驗證：15 分、1 小時、4 小時目前都沒有（Fib 0.618～0.786＋POI 框＋第三個確認，三個沒同時到齊）</div>';return}
+  el.innerHTML=D.TRI.map(t=>{const st=t.dist==0?'價格已經進入這個區間':t.near?`快到了：還差 ${fmt(t.dist)} 點`:`離現價 ${fmt(t.dist)} 點`;
+    return `<div class="hit">${t.dist==0||t.near?'⚠ ':''}${t.nm} 三重驗證（${t.bear?'空':'多'}）：${fmt(t.L)}～${fmt(t.H)}｜${st}<small>Fib 0.618～0.786 ＋ ${t.bear?'紅':'綠'}框 ${fmt(t.box.bot)}～${fmt(t.box.top)} ＋ ${esc(t.ex.join('、'))}</small></div>`}).join('')}
 
 function tables(){
   const tfName=['1D','4H',TFS.find(x=>x[0]==tf)[1]];
