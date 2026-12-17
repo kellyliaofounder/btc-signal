@@ -88,6 +88,8 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
   <blockquote>「加贈改版 POI 區域，包括支撐位、阻力位、W 底、M 頂」<small>12/15，給 POI V10 檔案時的原話</small></blockquote>
   <blockquote>「博弈最重要的是把倉位管理做好。對我而言，虧就止虧 1 萬，賺卻有機會賺 15 萬，這種事情我肯定會去幹。」<small>12/4 群組（盈虧比）</small></blockquote>
   <blockquote>「$45500 不能跌破，一旦跌破就要快跑，很可能會破前低.」<small>12/14 09:37 群組（作廢看價格）</small></blockquote>
+  <blockquote>「對，斐波那契還有三重驗證. 可截圖丟去問 AI」<small>12/15 11:15 私訊（回答 15m／1H／4H 要不要找兩個以上重疊）</small></blockquote>
+  <blockquote>「我參考的指標就是斐波那契 0.618，搭配 MACD」「我大都用 30M 和 1H……最近這波跌勢的主跌級別是 4H」<small>12/14 23:01、23:32 私訊</small></blockquote>
   <blockquote>「風險單，慎入」<small>12/15 22:14、12/16 19:19 群組（逆大方向的單他會這樣標）</small></blockquote>
   <blockquote>「最近做單要非常小心，它都是打到盡頭（斐波那契 0）幾乎是觸底，才開始反彈…」<small>12/15 07:45 群組</small></blockquote>
   <blockquote>「斐波那契 4 小時和 15 分鐘級別都畫完了，重疊區也找到了.」<small>12/14 09:13 群組（喊多 47,150–47,200 時）</small></blockquote>
@@ -122,7 +124,7 @@ code{background:#f0f1f4;padding:0 4px;border-radius:3px;font-size:13px}
   </div>
   </div>
 
-  <h3>「三重驗證」是怎麼判斷的（我定的，Dai 沒有說過這個詞，只當參考）</h3>
+  <h3>「三重驗證」是怎麼判斷的（Dai 說過「斐波那契還有三重驗證」，但沒講怎麼判斷；下面的判斷方式是我的版本）</h3>
   <ol class="note">
     <li>第一、二重：該週期 Fib 0.618～0.786 跟同方向的 POI 框重疊（就是 Dai 說的四個條件到齊：POI 已含掃流動性、結構、OB，再加 Fib）。</li>
     <li>第三重：重疊區裡再出現至少一個：別週期的 0.618（4H、日線）、支撐阻力線、大級別 4H／1D 線、★最佳買賣區。</li>
@@ -472,7 +474,7 @@ function triBar(){const el=document.getElementById('tri');let h='';
   if(!D.STAR.length)h+='<div class="none">V4 ★最佳買／賣區：15 分、1 小時、4 小時目前都沒有重合區</div>';
   else h+=D.STAR.map(t=>{const st=t.dist==0?'價格已經進入這個區間':t.near?`快到了：還差 ${fmt(t.dist)} 點`:`離現價 ${fmt(t.dist)} 點`;
     return `<div class="hit">${t.dist==0||t.near?'⚠ ':''}${t.nms.join('／')} V4 ${t.bear?'★最佳賣區':'★最佳買區'}：${fmt(t.L)}～${fmt(t.H)}｜${st}<small>戴博斐波那契 V4 原碼：${t.src} 0.382～0.618 × 逆勢段擴展 1.272～1.382（方向依中期 4H）</small></div>`}).join('');
-  if(D.TRI.length)h+='<div class="none">'+D.TRI.map(t=>`${t.dist==0||t.near?'⚠ ':''}${t.nm} 三重驗證（我定的，不是 Dai 的）${t.bear?'空':'多'}：${fmt(t.L)}～${fmt(t.H)}（Fib 0.618～0.786＋${t.bear?'紅':'綠'}框＋${esc(t.ex.join('、'))}）`).join('<br>')+'</div>';
+  if(D.TRI.length)h+='<div class="none">'+D.TRI.map(t=>`${t.dist==0||t.near?'⚠ ':''}${t.nm} 三重驗證（Dai 提過，判斷方式是我的版本）${t.bear?'空':'多'}：${fmt(t.L)}～${fmt(t.H)}（Fib 0.618～0.786＋${t.bear?'紅':'綠'}框＋${esc(t.ex.join('、'))}）`).join('<br>')+'</div>';
   el.innerHTML=h}
 
 function tables(){
@@ -535,7 +537,7 @@ function tables(){
     }else say+=`<br>這一段附近<b>沒有${box}</b> → 四個條件沒到齊，Dai 會<b>觀望</b>，不在這裡掛單。`;
     C.push(`<div class="card"><h4>② 進場位置：四個條件要到齊</h4><p>${say}</p>${Q('「四個條件全部到齊，才會自動通知進場做多或做空；條件不符合就觀望。」四個條件＝Sweep 清掃流動性、MSS 多空訊號、Fib 斐波那契、OB Order Block（POI 框已經包含掃流動性、結構、OB，再加 Fib 就是四個）／「0.618 來了」','Dai 演講／12/10 23:32 群組')}</div>`);
     // ③ 極端位置
-    C.push(`<div class="card"><h4>③ 極端位置：Fib 的 0</h4><p>${tfN}的 0 ＝ <b>${fmt(F3.e)}</b>（${bear?'最新低點':'最新高點'}，離現價 ${fmt(Math.abs(cl-F3.e))} 點）。Dai 說他在 0 這種極端位置先掛好單子，來了就成交，沒來就算了；<b>掛在哪一條線、哪個方向，他沒說</b>。價格再${bear?'破新低':'創新高'}，0 會跟著移動。</p>${Q('「最近做單要非常小心，它都是打到盡頭（斐波那契 0）幾乎是觸底，才開始反彈」／「我都在 0 這種極端位置預設好單子，它來就賺到，沒來就沒來.」','12/15 07:45、07:5x 群組')}</div>`);
+    C.push(`<div class="card"><h4>③ 極端位置：Fib 的 0</h4><p>${tfN}的 0 ＝ <b>${fmt(F3.e)}</b>（${bear?'最新低點':'最新高點'}，離現價 ${fmt(Math.abs(cl-F3.e))} 點）。Dai 在 0 這種極端位置先掛好單子：<b>下跌段的 0 ＝ 空單止盈，同時在 0 掛多單</b>（12/15、12/16 原話）；上漲段反過來是我推的。來了就成交，沒來就算了。價格再${bear?'破新低':'創新高'}，0 會跟著移動。</p>${Q('「我都在 0 這種極端位置預設好單子，它來就賺到，沒來就沒來.」／「睡前把 BTC, ETH, SOL 空單設在 0 止盈，然後在 0 設了多單去等它，結果果然順利止盈而且多單順利開啟」','12/15 07:52 特戰班、12/16 01:25 私訊')}</div>`);
     // ④ 止損出場
     C.push(`<div class="card"><h4>④ 錯了怎麼辦、怎麼出場</h4><p>作廢：收盤${bear?'站上':'跌破'}防守位 <b>${fmt(F3.p)}</b>，${tfN}結構就${bear?'轉多':'轉空'}，${side}單的理由不見了。止損 Dai 沒說固定放哪；ICT 通則是放在掃出來的${bear?'高':'低'}點外面（這段的 1 ＝ ${fmt(F3.o)}）。目標：先看 0（${fmt(F3.e)}），延伸 1.272～1.382 減倉。<b>一有賺就把止損拉到開倉價</b>。</p>${Q('「昨天的多單如果記得止損拉到開倉價，一點損失都沒有。扛單就很慘了。當我已經發覺不對的時候要反手開空單」','12/15 07:47 群組')}</div>`);
    }
